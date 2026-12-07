@@ -91,6 +91,78 @@ def substitute(text: str, ctx: dict[str, str]) -> str | None:
         return None
 
 
+def resolve_env(env: dict, ctx: dict[str, str]) -> dict[str, str] | None:
+    """`env:` 값의 ${{ }} 를 푼다. 하나라도 못 풀면 None(스텝을 건너뛴다)."""
+    out: dict[str, str] = {}
+    for k, v in env.items():
+        sub = substitute(str(v), ctx)
+        if sub is None:
+            return None
+        out[str(k)] = sub
+    return out
+
+
+IF_CMP = re.compile(r"^([\w.-]+)\s*(==|!=)\s*'([^']*)'$")
+
+
+def eval_if(expr: object, ctx: dict[str, str], outputs: dict[str, dict[str, str]]) -> bool | None:
+    """`if:` 를 판정한다. `<문맥> ==/!= '값'` 한 개만 안다 — 모르는 식은 None(예전처럼 돈다)."""
+    if expr is None:
+        return True
+    text = str(expr).strip()
+    inner = EXPR.fullmatch(text)
+    if inner:
+        text = inner.group(1).strip()
+    m = IF_CMP.match(text)
+    if not m:
+        return None
+    key, op, want = m.groups()
+    if key.startswith("matrix."):
+        # 매트릭스는 한 다리만 돌린다 — 다른 다리에서만 도는 스텝도 실제 CI 에선 돌므로 여기서도 돈다
+        return None
+    parts = key.split(".")
+    if len(parts) == 4 and parts[0] == "steps" and parts[2] == "outputs":
+        got = outputs.get(parts[1], {}).get(parts[3], "")
+    elif key in ctx:
+        got = ctx[key]
+    else:
+        return None
+    return (got == want) if op == "==" else (got != want)
+
+
+def read_outputs(path: Path) -> dict[str, str]:
+    """스텝이 $GITHUB_OUTPUT 에 쓴 `k=v` 줄을 읽는다(여러 줄 heredoc 형식은 무시)."""
+    try:
+        lines = path.read_text(errors="replace").splitlines()
+    except OSError:
+        return {}
+    return dict(line.split("=", 1) for line in lines if "=" in line and "<<" not in line)
+
+
+def runner_env(base: Path, wt: Path, step: int) -> dict[str, str]:
+    """GitHub 러너가 모든 스텝에 주는 환경변수. 워크플로가 `$RUNNER_TEMP` 등을 쓰면 없을 때 unbound 로 죽는다."""
+    tmp = base / "runner-temp"
+    tmp.mkdir(parents=True, exist_ok=True)
+    files = base / "runner-files"
+    files.mkdir(parents=True, exist_ok=True)
+    out = files / f"output-{step}"
+    out.write_text("")
+    return {
+        "RUNNER_TEMP": str(tmp),
+        "GITHUB_WORKSPACE": str(wt),
+        "GITHUB_OUTPUT": str(out),
+        "GITHUB_ENV": str(files / "env"),
+        "GITHUB_STEP_SUMMARY": str(files / "summary"),
+    }
+
+
+def default_branch(top: Path) -> str:
+    """origin 의 기본 브랜치. 푸시는 PR 로 그 브랜치에 들어가므로 `github.base_ref` 로 쓴다."""
+    ref = subprocess.run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+                         cwd=top, capture_output=True, text=True).stdout.strip()
+    return ref.split("/", 1)[1] if "/" in ref else "main"
+
+
 def translate(script: str) -> str | None:
     """설치 명령을 로컬 venv 용으로 바꾼다. 스텝 전체를 건너뛸 거면 None."""
     out = []
@@ -233,6 +305,12 @@ def main() -> int:
         "GIT_CONFIG_GLOBAL": "/dev/null",
     })
     wf_env = {str(k): str(v) for k, v in (wf.get("env") or {}).items()}
+    # 푸시한 브랜치는 PR 로 기본 브랜치에 들어간다 — 그 PR 의 CI 문맥을 흉내 낸다
+    gh_ctx = {"github.base_ref": default_branch(top), "github.event_name": "pull_request",
+              "github.workspace": str(wt)}
+    for d in ("runner-temp", "runner-files"):
+        shutil.rmtree(base / d, ignore_errors=True)
+    step_no = 0
 
     ran: set[str] = set()      # 잡 사이에 똑같은 설치 스텝은 한 번만
     failures: list[str] = []
@@ -243,8 +321,13 @@ def main() -> int:
         if job.get("services"):
             skipped.append(f"{label} (needs services)")
             continue
-        job_env = {**wf_env, **{str(k): str(v) for k, v in (job.get("env") or {}).items()}}
-        ctx = {"matrix.python-version": py, **{f"env.{k}": v for k, v in job_env.items()}}
+        raw_env = {**wf_env, **{str(k): str(v) for k, v in (job.get("env") or {}).items()}}
+        job_env = resolve_env(raw_env, gh_ctx) or raw_env
+        ctx = {"matrix.python-version": py, **gh_ctx, **{f"env.{k}": v for k, v in job_env.items()}}
+        if eval_if(job.get("if"), ctx, {}) is False:
+            skipped.append(f"{label} (if: {job.get('if')})")
+            continue
+        outputs: dict[str, dict[str, str]] = {}
 
         for i, st in enumerate(job.get("steps") or []):
             first = str(st.get("run") or "").strip().splitlines()[:1]
@@ -267,6 +350,13 @@ def main() -> int:
                 if script is None:
                     continue
 
+            if eval_if(st.get("if"), ctx, outputs) is False:
+                continue
+            st_env = resolve_env(st.get("env") or {}, ctx)
+            if st_env is None:
+                skipped.append(f"{label} › {name} (unresolved expression)")
+                continue
+
             if light and is_heavy(script):
                 skipped.append(f"{label} › {name} (공개 레포 — GitHub CI 가 돈다)")
                 continue
@@ -275,8 +365,9 @@ def main() -> int:
             if is_install and script in ran:
                 continue
 
-            step_env = {**base_env, **job_env,
-                        **{str(k): str(v) for k, v in (st.get("env") or {}).items()}}
+            step_no += 1
+            runner = runner_env(base, wt, step_no)
+            step_env = {**base_env, **runner, **job_env, **st_env}
             cwd = wt / st["working-directory"] if st.get("working-directory") else wt
             log = logdir / f"{job_id}-{i}.log"
             t0 = time.time()
@@ -287,6 +378,8 @@ def main() -> int:
             dt = time.time() - t0
             if rc == 0:
                 ran.add(script)
+                if st.get("id"):
+                    outputs[str(st["id"])] = read_outputs(Path(runner["GITHUB_OUTPUT"]))
                 say(f"  {G}✓{R} {label} › {name} {D}({dt:.0f}s){R}")
                 continue
 
