@@ -7,13 +7,16 @@ fail=0
 no() { echo "FAIL $1"; fail=1; }
 
 # Linux: run the zsh function with every external tool stubbed out.
-run() { zsh -fc "sudo(){ $1 }; uv(){ :; }; npm(){ :; }; fwupdmgr(){ return 2; }; source zsh/os/linux.zsh; update" 2>&1; }
+run() { zsh -fc "sudo(){ $1 }; uv(){ :; }; npm(){ :; }; claude(){ :; }; orca-ide(){ :; }; fwupdmgr(){ return 2; }; source zsh/os/linux.zsh; update" 2>&1; }
 
 out=$(run ':;') && rc=0 || rc=$?
 total=$(grep -o '\[1/[0-9]*\]' <<<"$out" | head -1 | tr -dc 0-9 | cut -c2-)
 [ -n "$total" ] && [ "$total" -ge 3 ] || no "linux update: no [1/N] header"
 for n in $(seq 1 "${total:-3}"); do
   grep -q "\[$n/$total\]" <<<"$out" || no "linux update: no [$n/$total] header"
+done
+for step in "claude code" "claude plugins" "orca skills"; do
+  grep -q "$step" <<<"$out" || no "linux update: agent step '$step' missing"
 done
 grep -q "update done" <<<"$out" && [ "$rc" -eq 0 ] || no "linux update: success path (rc=$rc)"
 grep -q "firmware check" <<<"$out" || [ -n "${WSL_DISTRO_NAME:-}" ] || ! command -v fwupdmgr >/dev/null \
