@@ -18,6 +18,15 @@ if pat_file.exists():
         line = line.strip()
         if line and not line.startswith("#"):
             patterns.append(re.compile(line, re.I))
+# 이 레포 주인의 GitHub 링크는 공개 정보다(README 하단의 내 레포 목록, clone 주소). 주인 이름은
+# origin 에서 읽는다 — 하드코딩하면 그 이름이 다시 공개 파일에 들어간다. 링크를 지운 뒤 남은 글자만 검사한다.
+_origin = subprocess.run(["git", "remote", "get-url", "origin"], cwd=root, capture_output=True, text=True).stdout.strip()
+_m = re.search(r"github\.com[:/]([^/]+)/", _origin)
+if _m:
+    _url = r"https?://github\.com/" + re.escape(_m.group(1)) + r"(?:/[\w.-]+)*/?"
+    PUBLIC_LINK = re.compile(r"\[[^\]]*\]\(" + _url + r"\)|" + _url)
+else:
+    PUBLIC_LINK = None
 IP = re.compile(r"(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d.])")
 
 
@@ -45,6 +54,8 @@ for f in files:
     # 바이너리(plist 등)도 검사한다 — iterm2.plist 안의 사용자 경로를 놓친 적이 있다
     text = raw.decode("utf-8", errors="replace") if b"\0" not in raw else raw.decode("latin-1").replace("\0", "\n")
     for n, line in enumerate(text.splitlines(), 1):
+        if PUBLIC_LINK:
+            line = PUBLIC_LINK.sub(" ", line)
         hits = [r.pattern for r in patterns if r.search(line)] + list(ip_hits(line))
         for h in hits:
             print(f"{f}:{n}: {h}")
