@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ci-local.py 가 GitHub 러너 문맥을 흉내 내는가 — `${{ github.base_ref }}` 같은 식, 러너 환경변수
 # (RUNNER_TEMP·GITHUB_OUTPUT), 스텝 `if: steps.<id>.outputs.<k> == '...'` 판정.
-# 이게 없으면 scalp-it 의 "바뀐 파일만 ruff" 스텝이 RUNNER_TEMP unbound 로 죽어 푸시가 막혔다(2026-12-08).
+# 이게 없으면 "바뀐 파일만 ruff" 같은 RUNNER_TEMP 를 쓰는 스텝이 RUNNER_TEMP unbound 로 죽어 푸시가 막혔다(2026-12-08).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 - <<'PY'
