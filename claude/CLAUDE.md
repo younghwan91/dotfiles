@@ -36,8 +36,8 @@ When the user types `/graphify`, use the installed graphify skill or instruction
 - **Where knowledge lives**: repo rules and commands in that repo's `CLAUDE.md` (in git); preferences that span repos in this file; only a repo's in-progress state in auto memory. Memory loads per the path the session started from, so don't duplicate a repo's CLAUDE.md there.
 
 ## Worktrees
-- All worktrees live under `~/git/.harness-wt/` — never next to `~/git`, in `wt/`, `<repo>-wt/` or a repo's `.claude/worktrees`.
-- Repos listed in `orca repo list` create and remove worktrees through the `orca-cli` skill (`worktree create` / `worktree rm`; the skill picks the executable). `git worktree add/remove` falls out of sync with Orca's records, and Orca hides worktrees made outside it. Use git only to read. Repos without Orca: `git worktree add ~/git/.harness-wt/<repo>-<name> -b <branch>`.
+- All worktrees live under `~/orca/workspaces/<repo>/<name>` (Orca's default) and are created and removed only through the `orca-cli` skill (`worktree create` / `worktree rm`; the skill picks the executable). One place keeps them in one list (`orca worktree list`) and out of `~/git`-wide scans; mixing in git-made worktrees elsewhere is how dozens of merged ones went unnoticed (2026-12-10).
+- A repo missing from `orca repo list` gets registered first (`orca repo add`), then follows the same rule. Never `git worktree add/remove` — Orca hides worktrees made outside it and its records drift. Use git only to read. Never next to `~/git`, in `wt/`, `<repo>-wt/`, `~/git/.harness-wt/` or a repo's `.claude/worktrees`.
 
 ## Public repos
 - To strip something from a public repo, check HEAD, history, release assets and Actions artifacts. Old SHAs stay reachable through the GitHub API after a force push — confirm removal by an anonymous `curl` getting a 404 from the API.
