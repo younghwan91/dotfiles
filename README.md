@@ -12,7 +12,7 @@
 Symlinked on Unix and copied on Windows, with public defaults separated from private overlays.
 
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20WSL%20%7C%20Windows-8B5CF6)
-![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=github-actions&logoColor=white)
+[![CI](https://github.com/younghwan91/dotfiles/actions/workflows/ci.yml/badge.svg)](https://github.com/younghwan91/dotfiles/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [Quick start](#quick-start) · [Claude Code only](#take-only-the-claude-code-config) · [Guide](docs/guide.md) · [Ubuntu manual](setup/MANUAL.md) · [한국어](README.ko.md)
@@ -30,7 +30,7 @@ gh repo clone <owner>/dotfiles ~/git/dotfiles
 ~/git/dotfiles/install.sh --profile vanilla     # or personal
 ```
 
-`install.sh` symlinks shell, Git, Vim, and Claude Code configs into `~` and saves your profile to `~/.config/dotfiles/profile`. `vanilla` installs general-purpose defaults and carries over the git identity from your existing `~/.gitconfig` into `~/.gitconfig.local` (or prompts; pass `--git-name`/`--git-email` for unattended installs); add `--shell` to install zsh, Oh My Zsh and powerlevel10k on a bare server; `personal` clones `personal/` alongside `origin` (overridable via `DOTFILES_PERSONAL_REPO`).
+`install.sh` symlinks shell, Git, Vim, and Claude Code configs into `~` and saves your profile to `~/.config/dotfiles/profile`. `vanilla` installs general-purpose defaults and carries over the git identity from your existing `~/.gitconfig` into `~/.gitconfig.local` (or prompts; pass `--git-name`/`--git-email` for unattended installs). Add `--shell` to install zsh, Oh My Zsh, and powerlevel10k on a bare server, or `--profile personal` to clone `personal/` alongside `origin` (overridable via `DOTFILES_PERSONAL_REPO`).
 
 On a fresh machine, run the OS setup script first:
 
