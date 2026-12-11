@@ -12,14 +12,14 @@
 Unix에서는 심볼릭 링크로, Windows에서는 복사로 연결하며 공개 기본값과 개인 설정을 분리해 관리합니다.
 
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20WSL%20%7C%20Windows-8B5CF6)
-![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=github-actions&logoColor=white)
+[![CI](https://github.com/younghwan91/dotfiles/actions/workflows/ci.yml/badge.svg)](https://github.com/younghwan91/dotfiles/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [빠른 시작](#빠른-시작) · [Claude Code만 쓰기](#claude-code-설정만-가져가기) · [가이드](docs/guide.ko.md) · [Ubuntu 수동 설정](setup/MANUAL.md) · [English](README.md)
 
 </div>
 
-<p align="center"><img alt="레포 하나가 모든 PC로 — macOS, Linux, WSL은 심볼릭 링크, Windows는 install.ps1으로 복사" src="docs/img/layout.svg" width="760"></p>
+<p align="center"><img alt="레포 하나가 모든 PC로 — macOS, Linux, WSL은 심볼릭 링크, Windows는 install.ps1로 복사" src="docs/img/layout.svg" width="760"></p>
 
 <p align="center"><sub>하나의 레포를 모든 PC에 연결합니다: macOS·Linux·WSL은 <code>install.sh</code> 심볼릭 링크, Windows는 <code>install.ps1</code> 복사를 사용합니다.</sub></p>
 
@@ -30,7 +30,7 @@ gh repo clone <owner>/dotfiles ~/git/dotfiles
 ~/git/dotfiles/install.sh --profile vanilla     # 또는 personal
 ```
 
-`install.sh`는 셸, Git, Vim, Claude Code 설정을 `~`에 심볼릭 링크로 연결하고 선택한 프로필을 `~/.config/dotfiles/profile`에 저장합니다. `vanilla` 프로필은 범용 기본값만 설치하며, 기존 `~/.gitconfig`의 Git 신원을 `~/.gitconfig.local`로 옮깁니다(없으면 입력받고, 비대화형 설치는 `--git-name`/`--git-email`로 넘깁니다). 헤드리스 서버에서는 `--shell`을 붙이면 zsh, Oh My Zsh, powerlevel10k까지 설치합니다. `personal` 프로필은 `origin` 옆의 비공개 `personal/` 레포를 함께 clone합니다(`DOTFILES_PERSONAL_REPO`로 경로를 바꿀 수 있습니다).
+`install.sh`는 셸, Git, Vim, Claude Code 설정을 `~`에 심볼릭 링크로 연결하고 선택한 프로필을 `~/.config/dotfiles/profile`에 저장합니다. `vanilla` 프로필은 범용 기본값만 설치하며, 기존 `~/.gitconfig`의 Git 신원을 `~/.gitconfig.local`로 이어받습니다(없으면 입력받고, 비대화형 설치에서는 `--git-name`/`--git-email`로 지정합니다). 헤드리스 서버에서는 `--shell`을 붙이면 zsh, Oh My Zsh, powerlevel10k까지 설치하며, `--profile personal`을 쓰면 `origin` 옆의 비공개 `personal/` 레포를 함께 클론합니다(`DOTFILES_PERSONAL_REPO`로 경로를 바꿀 수 있습니다).
 
 새 PC를 처음부터 구성할 때는 OS별 부트스트랩 스크립트를 먼저 실행합니다:
 
@@ -45,7 +45,7 @@ gh repo clone <owner>/dotfiles ~/git/dotfiles
 
 ## Claude Code 설정만 가져가기
 
-셸, Git, Vim 설정은 필요 없어도 됩니다. Claude Code 관련 파일은 따로 떼어 쓸 수 있습니다.
+셸, Git, Vim 설정은 건너뛰어도 됩니다. Claude Code 관련 파일만 따로 떼어 쓸 수 있습니다.
 
 | 구성 | 파일 | 역할 |
 |---|---|---|
@@ -77,11 +77,11 @@ cp -r /tmp/dotfiles/claude/skills/readme-update ~/.claude/skills/      # 선택
 }
 ```
 
-클론을 남기고 싶지 않다면 심볼릭 링크 대신 복사하면 됩니다. 가드는 작성자의 작업 방식에 맞춰져 있습니다(예: 크론이 쓰는 `~/git/<repo>` 체크아웃에서 브랜치 전환을 막습니다). `guard.py`를 읽어 보고 맞지 않는 규칙은 지워서 쓰십시오. 자세한 내용은 [docs/guide.md](docs/guide.md#claude-code-guard)에 있습니다.
+클론을 남기고 싶지 않다면 심볼릭 링크 대신 복사하면 됩니다. 가드는 작성자의 작업 방식에 맞춰져 있습니다(예: 크론이 쓰는 `~/git/<repo>` 체크아웃에서 브랜치 전환을 막습니다). `guard.py`를 읽어 보고 맞지 않는 규칙은 지우고 쓰시면 됩니다. 자세한 내용은 [docs/guide.ko.md](docs/guide.ko.md#claude-code-가드)에 있습니다.
 
 ### 일회용 컨테이너에서 먼저 써 보기
 
-`install.sh`에는 dry-run 옵션이 없고 `~`를 직접 고칩니다. 그러니 컨테이너에서 실행하고, `INSTALL_SKIP_SERVICES=1`로 서비스·네트워크 단계를 건너뜁니다. 호스트는 건드리지 않습니다.
+`install.sh`에는 dry-run 옵션이 없고 `~`를 직접 고칩니다. 대신 컨테이너에서 실행하고 `INSTALL_SKIP_SERVICES=1`로 서비스·네트워크 단계를 건너뛰면 호스트를 건드리지 않습니다.
 
 ```bash
 docker run --rm ubuntu:24.04 bash -c '
@@ -110,7 +110,7 @@ zsh/zshrc               모든 OS
       └ ~/.zshrc.local  이 PC 전용 — 비밀값, 호스트 하나용 별칭 (커밋하지 않음)
 ```
 
-이 레포지토리에는 비밀값을 저장하지 않습니다. API 키, 토큰, 호스트별 설정은 `~/.zshenv.local`, `~/.zshrc.local`, `~/.gitconfig.local`에 작성합니다. 전체 심볼릭 링크 맵과 도구별 상세 설명은 [docs/guide.ko.md](docs/guide.ko.md)를 참고하시기 바랍니다.
+이 레포지토리에는 비밀값을 저장하지 않습니다. API 키, 토큰, 호스트별 설정은 `~/.zshenv.local`, `~/.zshrc.local`, `~/.gitconfig.local`에 작성합니다. 전체 심볼릭 링크 맵과 도구별 상세 설명은 [docs/guide.ko.md](docs/guide.ko.md)에서 볼 수 있습니다.
 
 ## 문서
 
@@ -122,7 +122,7 @@ zsh/zshrc               모든 OS
 
 ## 기여
 
-- **PR 워크플로우**: 브랜치를 만들어 PR로 변경 사항을 제출합니다(`main` 브랜치에는 직접 push할 수 없습니다).
+- **PR 워크플로우**: 브랜치를 만들어 PR로 변경 사항을 올립니다(`main` 브랜치에는 직접 push할 수 없습니다).
 - **커밋 메시지**: 영문 Conventional Commits 형식(`feat(install): ...`, `docs(readme): ...`)을 사용합니다.
 - **사전 검사**: 커밋 전 `python3 tests/check_no_personal.py`를 실행하며, `pre-push` 훅이 `ci-local.py`로 `.github/workflows/ci.yml`을 로컬에서 검증합니다.
 
@@ -134,4 +134,4 @@ zsh/zshrc               모든 OS
 
 ## 라이선스
 
-MIT — [LICENSE](LICENSE)에서 확인하실 수 있습니다.
+MIT — [LICENSE](LICENSE)에서 확인할 수 있습니다.
