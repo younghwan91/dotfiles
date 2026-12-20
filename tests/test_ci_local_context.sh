@@ -47,3 +47,21 @@ with tempfile.TemporaryDirectory() as d:
     assert env["GITHUB_OUTPUT"] != m.runner_env(Path(d), Path(d) / "wt", step=4)["GITHUB_OUTPUT"]
 print("ci-local context: ok")
 PY
+
+# 잡 env 의 매트릭스 식도 푼다 — 못 풀면 UV_PYTHON='${{ matrix.python-version }}' 가 uv 에 가 죽었다(2026-12-20)
+python3 - <<'PY'
+import importlib.util, sys, types
+sys.modules.setdefault("yaml", types.ModuleType("yaml"))
+spec = importlib.util.spec_from_file_location("ci_local", "git/hooks/ci-local.py")
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+gh = {"github.base_ref": "main"}
+env, ctx = m.job_context({"UV_PYTHON": "${{ matrix.python-version }}", "X": "1"}, gh, "3.12")
+assert env == {"UV_PYTHON": "3.12", "X": "1"}, env
+assert ctx["env.UV_PYTHON"] == "3.12" and ctx["matrix.python-version"] == "3.12"
+# 끝내 못 푸는 값은 원문을 넘기지 않고 뺀다
+env, _ = m.job_context({"T": "${{ secrets.TOKEN }}", "X": "1"}, gh, "3.12")
+assert env == {"X": "1"}, env
+# uv build 를 빼는 스텝을 알아본다(그 잡의 뒤 스텝은 main 루프가 모두 뺀다)
+assert m.drops_build("uv build") and m.drops_build("set -e\nuv build --wheel") and not m.drops_build("uv sync")
+print("ci-local job env + build-skip: ok")
+PY
