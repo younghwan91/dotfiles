@@ -20,7 +20,7 @@ ci.yml 과 어긋난다. 원본을 읽으면 CI 를 고치는 순간 로컬도 �
 로컬에서 흉내내지 않는 것(건너뛰었다고 출력한다):
 - `services:` 가 필요한 잡(Postgres·Redis 통합 테스트)
 - `uses:` 액션 (pre-commit/action 만 `pre-commit run --all-files` 로 대체)
-- `uv build`, 해석할 수 없는 `${{ }}` 식이 남은 스텝
+- `uv build` 와 같은 잡에서 그 뒤에 오는 스텝(빌드 산출물을 쓴다), 해석할 수 없는 `${{ }}` 식이 남은 스텝
 - 매트릭스는 파이썬 한 버전만 (3.12 가 있으면 3.12, 없으면 가장 높은 버전)
 
 공개 레포는 가볍게 돈다: GitHub Actions 가 무료로 전체 CI 를 돌리고 ruleset 이 초록일 때만 머지하게 하므로,
@@ -161,6 +161,20 @@ def default_branch(top: Path) -> str:
     ref = subprocess.run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
                          cwd=top, capture_output=True, text=True).stdout.strip()
     return ref.split("/", 1)[1] if "/" in ref else "main"
+
+
+def job_context(raw_env: dict[str, str], gh_ctx: dict[str, str], py: str) -> tuple[dict[str, str], dict[str, str]]:
+    """잡 env 를 풀고 스텝용 문맥을 만든다. 잡 env 에도 `${{ matrix.python-version }}` 이 온다
+    (UV_PYTHON 등) — 매트릭스 값 없이 풀면 원문이 그대로 남아 uv 가 그 글자를 파이썬 이름으로
+    찾다 죽었다(portfolio-research, 2026-12-20)."""
+    base = {"matrix.python-version": py, **gh_ctx}
+    job_env = resolve_env(raw_env, base) or {k: v for k, v in raw_env.items() if "${{" not in v}
+    return job_env, {**base, **{f"env.{k}": v for k, v in job_env.items()}}
+
+
+def drops_build(script: str) -> bool:
+    """translate 가 이 스크립트에서 `uv build` 줄을 빼는가."""
+    return any(re.match(r"uv build\b", line.strip()) for line in script.splitlines())
 
 
 def translate(script: str) -> str | None:
@@ -322,8 +336,10 @@ def main() -> int:
             skipped.append(f"{label} (needs services)")
             continue
         raw_env = {**wf_env, **{str(k): str(v) for k, v in (job.get("env") or {}).items()}}
-        job_env = resolve_env(raw_env, gh_ctx) or raw_env
-        ctx = {"matrix.python-version": py, **gh_ctx, **{f"env.{k}": v for k, v in job_env.items()}}
+        job_env, ctx = job_context(raw_env, gh_ctx, py)
+        # 이 잡에서 `uv build` 를 뺐으면 그 뒤 스텝은 모두 뺀다 — 빌드 뒤 스텝은 dist/ 를 읽는다
+        # (twine check dist/*, check_wheel.sh dist). 산출물 없이 돌려 푸시를 막았다(2026-12-20).
+        build_dropped = False
         if eval_if(job.get("if"), ctx, {}) is False:
             skipped.append(f"{label} (if: {job.get('if')})")
             continue
@@ -346,6 +362,11 @@ def main() -> int:
                 if sub is None:
                     skipped.append(f"{label} › {name} (unresolved expression)")
                     continue
+                if build_dropped:
+                    skipped.append(f"{label} › {name} (after the skipped uv build)")
+                    continue
+                if drops_build(sub):
+                    build_dropped = True
                 script = translate(sub)
                 if script is None:
                     continue
