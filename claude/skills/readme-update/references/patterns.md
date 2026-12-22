@@ -22,9 +22,9 @@ Median ≈ 250–320 lines. Target: **80–150, up to 250** with pictures or ins
 ## The common shape
 
 1. **Centered hero** — `<div align="center">` with logo, `# Name`, one bold sentence (what it does, for whom), one plain line of context, a row of 2–6 badges, and a link row: *Demo · Docs · Install · 한국어/English · Sponsor*.
-2. **Demo picture immediately** — a GIF or screenshot of the thing working, with a one-line caption.
+2. **Demo images (required, ≥2 total; ≥1 `.gif`)** — put one `.gif` showing the thing working right under the hero with a one-line caption, plus at least one more demo image (another GIF, screenshot, or side-by-side pair) in **Features / What you get**.
 3. **Quick start / "In one minute"** — 1–3 commands that work on a fresh clone. No credentials, no private data.
-4. **Features** — 3–6 bullets or a two-column table; sometimes 2 screenshots side by side (`<img width="49%">` ×2 inside `<p align="center">`).
+4. **Features** — 3–6 bullets or a two-column table, plus the additional demo image(s) (for example, 2 screenshots side by side: `<img width="49%">` ×2 inside `<p align="center">`).
 5. **Install / usage variants** — short, with links; long option lists go in `<details>` or docs.
 6. **Docs table** — where the long material lives.
 7. **Community** — contributing, issues, security, sponsor, license; a few lines.
@@ -78,6 +78,10 @@ What you will see, one sentence.
 | | |
 |---|---|
 | **Thing** | what it shows |
+
+<p align="center">
+  <img alt="What it produces" src="docs/images/demo-output.png" width="720">
+</p>
 
 ## Use your own data
 

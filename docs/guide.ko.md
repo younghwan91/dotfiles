@@ -67,7 +67,6 @@ git 도 같은 방식이다: `git/gitconfig` 가 자격 증명 도우미용 `~/.
 | `macos/vscode/settings.json` | VS Code 사용자 설정 | macOS · Linux 데스크톱 |
 | `macos/Brewfile` | `brew bundle` — **`--brew` 일 때만** | macOS |
 | `macos/vscode/extensions.txt` | `setup/ubuntu.sh` 가 설치, macOS 는 손으로 가져오기 | macOS · Linux 데스크톱 |
-| `macos/brew_*.txt` | 참고용 / 손으로 가져오기 | macOS |
 
 ## 비밀값
 

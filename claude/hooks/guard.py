@@ -15,39 +15,60 @@ CLAUDE.md 의 부탁이 아니라 결정론으로 막을 것만 둔다. 정당�
 """
 import json
 import os
+import posixpath
 import re
 import shlex
 import sys
 
-HOME = os.path.expanduser("~")
+# GUARD_TEST_WINDOWS 는 테스트 전용 — 훅 프로세스 환경에서만 읽는다.
+WINDOWS = os.name == "nt" or bool(os.environ.get("GUARD_TEST_WINDOWS"))
+
+
+def slashes(p):
+    return p.replace("\\", "/") if WINDOWS else p
+
+
+HOME = slashes(os.path.expanduser("~"))
+
+
+def canon(p):
+    """비교용 경로. Windows 는 \\ 와 /, C:/ 와 Git Bash 의 /c/, 대소문자를 하나로 맞춘다."""
+    if WINDOWS:
+        p = re.sub(r"^/([A-Za-z])(?=/|$)", r"\1:", slashes(p)).lower()
+        if re.match(r"^[a-z]:$", p):
+            p += "/"
+    return posixpath.normpath(p)
+
+
+def resolve(cwd, p):
+    p = slashes(p)
+    if p.startswith("/") or (WINDOWS and re.match(r"^[A-Za-z]:", p)):
+        return canon(p)
+    return canon(posixpath.join(slashes(cwd or "/"), p))
 
 # ---------------------------------------------------------------- 비밀 파일
 ENV_NAME = re.compile(r"^\.env(\.[\w.-]+)?$")
 SAFE_ENV = re.compile(r"^\.env\.(example|sample|template|dist|defaults?)$")
-SECRET_ABS = {
-    os.path.join(HOME, ".claude/.credentials.json"),
-    os.path.join(HOME, ".zshenv.local"),
-    os.path.join(HOME, ".pgpass"),
-    os.path.join(HOME, ".netrc"),
-}
-SSH_DIR = os.path.join(HOME, ".ssh")
+SSH_DIR = canon(HOME + "/.ssh")
 SECRET_BASENAMES = {".credentials.json", ".zshenv.local", ".pgpass", ".netrc"}
 
 
 def is_secret_path(p, cwd=""):
     if not p or not isinstance(p, str):
         return False
-    p = os.path.expanduser(os.path.expandvars(p))
-    base = os.path.basename(p.rstrip("/"))
+    p = slashes(os.path.expanduser(os.path.expandvars(p)))
+    base = posixpath.basename(p.rstrip("/"))
+    if WINDOWS:
+        base = base.lower()
     if SAFE_ENV.match(base):
         return False
     if ENV_NAME.match(base) or base in SECRET_BASENAMES:
         return True
-    ap = os.path.normpath(os.path.join(cwd or "/", p)) if not os.path.isabs(p) else os.path.normpath(p)
-    if ap in SECRET_ABS or re.match(r"^/proc/[^/]+/environ$", ap):
+    ap = resolve(cwd, p)
+    if re.match(r"^/proc/[^/]+/environ$", ap):
         return True
     if ap.startswith(SSH_DIR + "/"):
-        b = os.path.basename(ap)
+        b = posixpath.basename(ap)
         return not (b.endswith(".pub") or b.startswith("known_hosts") or b.startswith("authorized_keys")
                     or b.startswith("config") or b == "environment")
     return bool(re.match(r"^id_(rsa|ed25519|ecdsa|dsa)$", base))
@@ -483,6 +504,14 @@ PROTECTED_RM = {"/", "/*", "~", "~/", "~/*", "$HOME", "${HOME}", "$HOME/", "$HOM
                 ".", "./", "..", "../", "*", "./*", "/home", "/home/"}
 
 
+def protected_dirs(cwd):
+    """통째로 지우면 안 되는 곳."""
+    dirs = ["/", "/home", HOME, HOME + "/git", cwd or "/"]
+    if WINDOWS:
+        dirs += ["C:/", "C:/Users", "C:/dev", "C:/dev/git"]
+    return {canon(d) for d in dirs}
+
+
 def danger_reason(seg, cwd):
     w = words_of(seg)
     if not w:
@@ -498,11 +527,11 @@ def danger_reason(seg, cwd):
     if cmd == "rm":
         rec = any(a in ("-r", "-R", "--recursive") or re.match(r"^-[a-zA-Z]*[rR]", a) for a in flags)
         if rec:
-            prot = {"/", "/home", HOME, os.path.join(HOME, "git"), os.path.normpath(cwd or "/")}
+            prot = protected_dirs(cwd)
             for a in pos:
                 x = re.sub(r"\$\{?HOME\}?", HOME, os.path.expanduser(a))
                 x = re.sub(r"(/\*?)+/?$|/\.$", "", x) or "/"
-                if a in PROTECTED_RM or os.path.normpath(os.path.join(cwd or "/", x)) in prot \
+                if a in PROTECTED_RM or resolve(cwd, x) in prot \
                         or a.rstrip("/").endswith("/.git") or a.rstrip("/") == ".git":
                     return "Recursive delete of home, root, ~/git, the current directory or .git as a whole. Name the specific subpath to delete (for worktrees use `git worktree remove`)."
 
@@ -530,8 +559,8 @@ def danger_reason(seg, cwd):
 
     if cmd == "find" and ("-delete" in args or any(a2 in ("rm", "/bin/rm") for a2 in args)):
         start = pos[0] if pos else "."
-        x = os.path.normpath(os.path.join(cwd or "/", re.sub(r"\$\{?HOME\}?", HOME, os.path.expanduser(start))))
-        if x in {"/", "/home", HOME, os.path.join(HOME, "git"), os.path.normpath(cwd or "/")}:
+        x = resolve(cwd, re.sub(r"\$\{?HOME\}?", HOME, os.path.expanduser(start)))
+        if x in protected_dirs(cwd):
             return "find -delete over all of home, root, ~/git or the current directory. Narrow the start path to the subdirectory to delete."
     if cmd in ("docker", "docker-compose"):
         a = w[h:]
@@ -770,7 +799,73 @@ def check_bash(cmd, cwd, ctx_load=False, depth=0):
     return None
 
 
+PS_READERS = {"get-content", "gc", "cat", "type", "select-string", "sls", "import-csv", "more"}
+PS_SENDERS = {"invoke-webrequest", "iwr", "invoke-restmethod", "irm", "curl", "curl.exe", "wget", "scp"}
+PS_REMOVE = {"remove-item", "ri", "rm", "del", "erase", "rd", "rmdir"}
+PS_LIST = {"get-childitem", "gci", "dir", "ls", "get-item", "gi", "get-content", "gc", "cat", "type"}
+PS_HOST = {"restart-computer", "stop-computer", "format-volume", "clear-disk", "shutdown", "shutdown.exe"}
+PS_RECURSE = re.compile(r"^-(r(e(c(u(r(s(e)?)?)?)?)?)?|rf|fr)$", re.I)
+
+
+def check_powershell(cmd, cwd):
+    """(종류, 이유|토큰) 또는 None. 흔한 실수형만 본다 — 완전한 PowerShell 해석기가 아니다."""
+    if not cmd or not isinstance(cmd, str):
+        return None
+    text = slashes(cmd.replace("`\n", " "))
+    text = re.sub(r"(?i)\$\{?env:(userprofile|home)\}?|\$\{?home\b\}?", lambda _: HOME, text)
+    for m in re.finditer(r"(?i)\bReadAll\w+\(\s*['\"]([^'\"]+)", text):
+        if is_secret_path(m.group(1), cwd):
+            return ("secret", m.group(1))
+    for stmt in re.split(r"[\n;]|&&", text):
+        bare = re.fullmatch(r"(?i)\s*\$\{?env:(\w+)\}?\s*(\|.*)?", stmt)
+        if bare and is_secret_var(bare.group(1).upper()):
+            return ("env", "$env:" + bare.group(1))
+        if re.match(r"\s*(ssh|bash|wsl)\b", stmt):
+            r = check_bash(stmt, cwd)
+            if r:
+                return r
+        for seg in re.split(r"[|{}()]", stmt):
+            toks = [t.strip("\"'") for t in re.findall(r"\"[^\"]*\"|'[^']*'|[^\s,\"'=]+", seg)]
+            while toks and (toks[0].startswith("$") or toks[0] in ("&", ".")):
+                if toks[0].lower().startswith("$env:") or len(toks) == 1:
+                    break
+                toks = toks[1:]
+            if not toks:
+                continue
+            name, args = toks[0].lower(), toks[1:]
+            if name in PS_HOST:
+                return ("danger", "Host reboot/power-off or disk wipe.")
+            if name in PS_READERS | PS_SENDERS:
+                skip = False
+                for a in args:
+                    if skip or a.lower() == "-pattern":
+                        skip = not skip
+                        continue
+                    if is_secret_path(a.lstrip("@"), cwd):
+                        return ("secret", a)
+            if name in ("write-host", "write-output", "echo"):
+                for var in re.findall(r"(?i)\$\{?env:(\w+)", seg):
+                    if is_secret_var(var.upper()):
+                        return ("env", "$env:" + var)
+            if name in PS_LIST:
+                for a in args:
+                    env = re.fullmatch(r"(?i)env:/?(\w*|\*)", a)
+                    if env and (env.group(1) in ("", "*") or is_secret_var(env.group(1).upper())):
+                        return ("env", a)
+            if name in PS_REMOVE and any(PS_RECURSE.match(a) for a in args):
+                prot = protected_dirs(cwd)
+                for a in args:
+                    if not a.startswith("-") and resolve(cwd, re.sub(r"(/\*)+/?$", "", os.path.expanduser(a)) or "/") in prot:
+                        return ("danger", "Recursive delete of home, a drive or repo root, or the current directory. Name the specific subpath.")
+            if name in ("git", "git.exe"):
+                reason = danger_reason(seg, cwd)
+                if reason:
+                    return ("danger", reason)
+    return None
+
+
 def deny(reason):
+    sys.stdout.reconfigure(encoding="utf-8")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                              "permissionDecisionReason": "[guard] " + reason}}, ensure_ascii=False))
     sys.exit(0)
@@ -783,7 +878,8 @@ def secret_msg(tok):
 
 def main():
     try:
-        data = json.load(sys.stdin)
+        # Claude Code 는 UTF-8 로 보낸다. Windows 기본 인코딩(cp949)으로 읽으면 한글이 든 명령에서 예외 → 통과가 됐다.
+        data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
     except Exception:
         return
     if not isinstance(data, dict):
@@ -804,8 +900,8 @@ def main():
         if is_secret_path(ti.get("path") or "", cwd) or is_secret_path(ti.get("glob") or "", cwd):
             deny("Searching secret file contents is not allowed. For an existence check use Bash `grep -q KEY <file>`.")
         return
-    if tool == "Bash":
-        r = check_bash(ti.get("command"), cwd)
+    if tool in ("Bash", "PowerShell"):
+        r = (check_bash if tool == "Bash" else check_powershell)(ti.get("command"), cwd)
         if not r:
             return
         kind, v = r

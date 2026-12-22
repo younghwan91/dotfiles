@@ -16,6 +16,8 @@ import re
 import sys
 from pathlib import Path
 
+from check_links import slug
+
 LINK = re.compile(r"(!?\[[^\]]*\])\(([^)\s]+)(\s+\"[^\"]*\")?\)")
 HTML_SRC = re.compile(r"""((?:src|href|srcset)=["'])([^"']+)(["'])""")
 
@@ -37,14 +39,9 @@ def rewrite(text: str, src_dir: Path, dst_dir: Path) -> str:
     return HTML_SRC.sub(lambda m: f"{m.group(1)}{rebase(m.group(2), src_dir, dst_dir)}{m.group(3)}", text)
 
 
-def _slug(heading: str) -> str:
-    h = re.sub(r"`|\*\*|\[|\]\([^)]*\)", "", heading)
-    return re.sub(r"[^\w\- ]", "", h.strip().lower(), flags=re.U).replace(" ", "-")
-
-
 def keep_anchors(block: str, back: str) -> str:
     """옮긴 글 안의 ``(#x)`` 중 옮긴 글에 없는 제목을 가리키는 것은 README 쪽(``back#x``)으로 바꾼다."""
-    here = {_slug(m.group(1)) for m in re.finditer(r"^#{1,6} +(.+?) *#*$", block, re.M)}
+    here = {slug(m.group(1)) for m in re.finditer(r"^#{1,6} +(.+?) *#*$", block, re.M)}
     return re.sub(r"\]\(#([^)\s]+)\)", lambda m: m.group(0) if m.group(1) in here else f"]({back}#{m.group(1)})", block)
 
 
@@ -57,7 +54,7 @@ def is_korean(text: str) -> bool:
 
 def toc(text: str) -> str:
     """새 문서의 ``##`` 제목으로 목차 — 앵커는 GitHub 방식."""
-    items = [f"- [{h}](#{_slug(h)})" for h in re.findall(r"^## +(.+?) *#*$", text, re.M)]
+    items = [f"- [{h}](#{slug(h)})" for h in re.findall(r"^## +(.+?) *#*$", text, re.M)]
     return f"{TOC_START}\n" + "\n".join(items) + f"\n{TOC_END}"
 
 

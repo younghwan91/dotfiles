@@ -52,7 +52,7 @@ If the repo has a wording rule (banned words, "no advice", required notices), it
 
 | Element | Measure | Rule of thumb |
 |---|---|---|
-| A picture in the first screen | **25/26** | Show the thing working (GIF, screenshot, chart) above the fold. |
+| A picture in the first screen | **25/26** | **Require ≥2 demo images total**, starting with **1 demo `.gif`** showing the thing working above the fold (keep it lightweight). |
 | Centered hero | **17/26** | `<div align="center">` around logo, name, tagline, badges, link row. |
 | Dark-mode aware logo | 8/26 | Use `<picture><source media="(prefers-color-scheme: dark)" …>` when the repo has both logos. |
 | Link row | 8/26 | `Docs · Demo · Install · Languages · Sponsor` with ` · ` or ` | `. |
@@ -70,7 +70,7 @@ If the repo has a wording rule (banned words, "no advice", required notices), it
 1. Logo (dark-mode aware) and name.
 2. Bold noun-phrase tagline; one plain line of scope.
 3. 2–4 badges; link row.
-4. The demo picture with a one-line caption in small text.
+4. One required demo GIF (`.gif`) with a one-line caption in small text (plus at least 1 more demo image in the body so total demo images ≥2).
 5. "Quick start" with one tagged code block.
 
 Everything else follows, in short sections with bold-led bullets, then a docs table and a community/license footer.
@@ -82,7 +82,7 @@ Measured on the same 28 READMEs (`scripts/readme_assets.py <folder>` re-measures
 | Trait | Measure | Rule of thumb |
 |---|---|---|
 | Where images live | repo-relative **183** · other sites **52** · `raw.githubusercontent` **17** · GitHub drag-and-drop uploads (`user-attachments`) **11** (badges excluded) | Commit images to the repo (`docs/images/`, `.github/assets/`, `assets/`) and link them relatively. Use an absolute `raw.githubusercontent.com/OWNER/REPO/main/…` URL only when the README is also shown off GitHub (PyPI, npm, a docs site). Drag-and-drop uploads are for one-off screenshots and videos — they are not versioned with the code. |
-| Formats | png **99** · svg **84** · webp **38** · jpg **25** · gif **6** | SVG for logos, diagrams and charts (crisp, small, can have a dark variant). PNG/WebP for screenshots — WebP when size matters. GIFs are rare; prefer a short MP4 uploaded to GitHub or an animated WebP, and keep any GIF small. |
+| Formats | png **99** · svg **84** · webp **38** · jpg **25** · gif **6** | **Always include ≥2 demo images total, with at least 1 `.gif`** right under the hero (keep it small and focused). SVG for logos, diagrams and charts (crisp, small, can have a dark variant). PNG/WebP for additional demo screenshots — WebP when size matters. |
 | Alt text | **224/243** images have it | Always write alt text that says what the picture shows, not "screenshot". |
 | Size | `width` set on **142** `<img>` | Set `width` (or `height` for logos) so a large asset does not take over the page; use `width="49%"` pairs for side by side. |
 | Dark mode | **12/28** use `<picture>` with `prefers-color-scheme` | Give logos and diagrams a dark variant when the repo has one; screenshots can stay single. |

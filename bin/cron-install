@@ -84,15 +84,15 @@ DAYS = "sun|mon|tue|wed|thu|fri|sat"
 RANGES = {0: (0, 59), 1: (0, 23), 2: (1, 31), 3: (1, 12), 4: (0, 7)}  # 분 시 일 월 요일(0·7 = 일)
 
 
-def dead_path(cmd_line: str) -> str | None:
-    """명령이 cd 하거나 실행하는 절대 경로 중 없는 것 하나. 출력 파일(>, >>)·mkdir 인자·VAR= 값은 실행이 만들므로 뺀다.
-    repos-doctor 의 crontab 점검과 같은 규칙이다."""
+def dead_paths(cmd_line: str):
+    """명령이 cd 하거나 실행하는 절대 경로 중 없는 것들. 출력 파일(>, >>)·mkdir 인자·VAR= 값은 실행이 만들므로 뺀다.
+    repos-doctor 의 crontab 점검도 이 함수를 쓴다."""
     parts = cmd_line.split(None, 5)
     cmd = parts[5] if len(parts) == 6 and not parts[0].startswith("@") else cmd_line.split(None, 1)[-1]
     try:
         toks = shlex.split(cmd, comments=True)
     except ValueError:
-        return None
+        return
     skip = False
     for i, t in enumerate(toks):
         if skip:
@@ -104,8 +104,7 @@ def dead_path(cmd_line: str) -> str | None:
         if t.startswith(("/", "~/")) and (i == 0 or toks[i - 1] not in ("mkdir", "-p", "touch")):
             p = os.path.expanduser(re.split(r"[;&|\s]", t)[0])
             if p and not os.path.exists(p):
-                return p
-    return None
+                yield p
 
 
 def drop_dead(free: list[str]) -> tuple[list[str], list[str]]:
@@ -115,7 +114,7 @@ def drop_dead(free: list[str]) -> tuple[list[str], list[str]]:
     for line in free:
         s = line.strip()
         if s and not s.startswith("#") and not re.match(r"^[A-Za-z_]\w*=", s):
-            p = dead_path(s)
+            p = next(dead_paths(s), None)
             if p:
                 while keep and keep[-1].strip().startswith("#"):
                     keep.pop()  # 이 작업을 설명하던 주석

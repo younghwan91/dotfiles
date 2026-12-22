@@ -11,7 +11,7 @@ Get-ChildItem (Join-Path $PSScriptRoot 'bin\*') -Include *.cmd, *.ps1 | ForEach-
 if (($env:PATH -split ';') -notcontains $dest) { Write-Warning "$dest is not on PATH" }
 
 # SSH: the shared host list from the private personal repo (cloned at <repo>\personal), same layout as
-# install.sh on Linux: ~\.ssh\config.d\dotfiles-personal.conf + "Include config.d/*.conf" at the top of
+# install.sh on Linux: ~\.ssh\config.d\dotfiles-personal.conf + "Include config.d/*.conf" at the end of
 # ~\.ssh\config. Copied, not linked (symlinks need admin). Written without a BOM: OpenSSH rejects one.
 $repo = Split-Path $PSScriptRoot -Parent
 $shared = Join-Path $repo 'personal\ssh\config'
@@ -19,8 +19,7 @@ if (Test-Path $shared) {
     $sshDir = Join-Path $HOME '.ssh'
     $confD = Join-Path $sshDir 'config.d'
     New-Item -ItemType Directory -Force $confD | Out-Null
-    $utf8 = New-Object System.Text.UTF8Encoding($false)
-    [IO.File]::WriteAllText((Join-Path $confD 'dotfiles-personal.conf'), [IO.File]::ReadAllText($shared), $utf8)
+    [IO.File]::WriteAllText((Join-Path $confD 'dotfiles-personal.conf'), [IO.File]::ReadAllText($shared))
     Write-Host "installed: $confD\dotfiles-personal.conf"
     # Include goes last, under "Match all", so this PC's own values in ~\.ssh\config win (ssh keeps the first
     # value it reads). An earlier version put it first, which overrode per-PC HostNames. Backed up before editing.
@@ -33,7 +32,7 @@ if (Test-Path $shared) {
     $new = if ($body) { "$body`n`nMatch all`nInclude config.d/*.conf`n" } else { "Match all`nInclude config.d/*.conf`n" }
     if ($new -ne ($old -replace '\r\n', "`n")) {
         if (Test-Path $cfg) { Copy-Item $cfg "$cfg.bak-dotfiles" -Force }
-        [IO.File]::WriteAllText($cfg, $new, $utf8)
+        [IO.File]::WriteAllText($cfg, $new)
         Write-Host "updated: $cfg (Include config.d/*.conf last; previous copy in config.bak-dotfiles)"
     }
 } else {
@@ -63,7 +62,7 @@ if ($ghKeys.Count -eq 0) {
     $have = if (Test-Path $akFile) { [IO.File]::ReadAllText($akFile) -replace '\r\n', "`n" } else { '' }
     if ($want -ne $have) {
         if (Test-Path $akFile) { Copy-Item $akFile "$akFile.bak-dotfiles" -Force }
-        [IO.File]::WriteAllText($akFile, $want, (New-Object System.Text.UTF8Encoding($false)))   # keeps the file's ACL
+        [IO.File]::WriteAllText($akFile, $want)   # keeps the file's ACL
         Write-Host "updated: $akFile ($($lines.Count - 1) keys; previous copy in .bak-dotfiles)"
     }
 }
@@ -97,9 +96,22 @@ foreach ($p in $pairs) {
     $src = [IO.File]::ReadAllText($p[0]); $dst = if (Test-Path $p[1]) { [IO.File]::ReadAllText($p[1]) } else { $null }
     if ($src -ne $dst) {
         if ($null -ne $dst -and -not (Test-Path "$($p[1]).bak")) { Copy-Item $p[1] "$($p[1]).bak" }
-        [IO.File]::WriteAllText($p[1], $src, (New-Object System.Text.UTF8Encoding($false)))
+        [IO.File]::WriteAllText($p[1], $src)
         Write-Host "installed: $($p[1])"
     }
+}
+
+# Claude Code guard hook (blocks secret reads and irreversible commands), same as install.sh. It needs a real
+# Python: uv's managed one, not the ~\.local\bin shim, which Application Control can block.
+$py = if (Get-Command uv -ErrorAction SilentlyContinue) { uv python find --no-project --system 2>$null }
+if ($py -and (Test-Path $py)) {
+    $hookDir = Join-Path $claudeDir 'hooks'
+    New-Item -ItemType Directory -Force $hookDir | Out-Null
+    Copy-Item (Join-Path $repo 'claude\hooks\guard.py') (Join-Path $hookDir 'guard.py') -Force
+    & $py (Join-Path $repo 'claude\merge_settings.py') (Join-Path $claudeDir 'settings.json') --python $py
+    Write-Host "installed: $hookDir\guard.py"
+} else {
+    Write-Warning "no Python from 'uv python find' - Claude guard hook NOT installed (uv python install, then re-run)"
 }
 
 # Terminal look: Shades of Purple + JetBrains Mono in Windows Terminal, Starship prompt and a small pwsh profile.
@@ -123,7 +135,7 @@ if ($pwshHome) {
     $haveStub = if (Test-Path $allHosts) { Get-Content $allHosts -Raw } else { '' }
     if ($haveStub -ne $stubText) {
         if ($isElevated) {
-            [IO.File]::WriteAllText($allHosts, $stubText, (New-Object System.Text.UTF8Encoding($false)))
+            [IO.File]::WriteAllText($allHosts, $stubText)
             Write-Host "installed: $allHosts"
         } else {
             Write-Host "not elevated - skipped $allHosts (run install.ps1 as admin once so pwsh loads the prompt and aliases)"
@@ -147,7 +159,7 @@ if (Test-Path $wt) {
     $json = $s | ConvertTo-Json -Depth 20
     if ($json -ne (Get-Content $wt -Raw).TrimEnd()) {
         Copy-Item $wt "$wt.bak-dotfiles" -Force
-        [IO.File]::WriteAllText($wt, $json, (New-Object System.Text.UTF8Encoding($false)))
+        [IO.File]::WriteAllText($wt, $json)
         Write-Host "updated: Windows Terminal settings (previous copy in settings.json.bak-dotfiles)"
     }
 }
@@ -164,7 +176,7 @@ if ((Test-Path $orcaData) -and -not (Get-Process -Name orca -ErrorAction Silentl
     $oj = $o | ConvertTo-Json -Depth 100
     if ($oj -ne (Get-Content $orcaData -Raw).TrimEnd()) {
         Copy-Item $orcaData "$orcaData.bak-dotfiles" -Force
-        [IO.File]::WriteAllText($orcaData, $oj, (New-Object System.Text.UTF8Encoding($false)))
+        [IO.File]::WriteAllText($orcaData, $oj)
         Write-Host "updated: Orca terminal theme"
     }
 }

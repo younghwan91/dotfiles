@@ -33,7 +33,7 @@ def main(argv: list[str]) -> int:
         for ln in Path(p).read_text("utf-8").splitlines():
             if ln.startswith("## "):
                 print(f"    {ln}")
-    print("\n목표(트렌딩, 2026-11): 80~150줄, 그림·기능 표·설치 변형이 있으면 250줄까지. 250줄을 넘으면 더 옮긴다. ## 6~10개.")
+    print("\n목표(트렌딩, 2026-11): 80~150줄, 그림·기능 표·설치 변형이 있으면 250줄까지. 250줄을 넘으면 더 옮긴다. ## 6~10개. 데모 이미지 2장 이상 필수(그중 GIF 1장 이상 필수).")
     return 0
 
 
