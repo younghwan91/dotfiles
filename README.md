@@ -51,7 +51,7 @@ You do not need the shell, Git, or Vim parts. The Claude Code pieces are self-co
 |---|---|---|
 | Guard hook | [`claude/hooks/guard.py`](claude/hooks/guard.py) | `PreToolUse` hook that denies secret reads (`.env`, SSH keys, credentials), force-push, destructive deletes and similar, even under `--dangerously-skip-permissions`. It tells Claude the safe alternative, so it routes around the block instead of stalling. Tests: `claude/hooks/test_guard.py` |
 | Status line | [`claude/hud/statusline.sh`](claude/hud/statusline.sh) | CPU/memory HUD for the Claude Code status line (needs `jq`) |
-| Skills | [`claude/skills/`](claude/skills) | Skills in the standard `SKILL.md` layout (currently `readme-update`) |
+| Skills | [`claude/skills/`](claude/skills) | Skills in the standard `SKILL.md` layout (currently `readme-update` and `repo-cleanup`) |
 
 ```bash
 git clone --depth 1 https://github.com/younghwan91/dotfiles /tmp/dotfiles
