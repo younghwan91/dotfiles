@@ -56,6 +56,8 @@ jobs:
         run: bash tests/test_ci_local_context.sh
       - name: skills
         run: bash tests/test_skills.sh
+      - name: repo-cleanup skill
+        run: bash tests/test_repo_cleanup.sh
       - name: pull-all
         run: bash tests/test_pull_all.sh
       - name: check_no_personal self-test
