@@ -32,9 +32,11 @@ from pathlib import Path
 
 PROTECTED = {"main", "master", "develop", "dev", "staging", "production", "gh-pages"}
 # 무시된 파일 중 다시 만들 수 있는 것 — 나머지(.env, 데이터)는 워크트리와 함께 사라지면 안 된다
-REGENERABLE = ["node_modules", ".venv", "venv", "__pycache__", "*.pyc", "*.egg-info", ".*_cache", ".cache", "dist",
-               "build", "target", ".next", ".turbo", "coverage", ".coverage", "htmlcov", "graphify-out",
-               "*.tsbuildinfo", "next-env.d.ts", "test-results", "playwright-report", ".DS_Store"]
+# TOOL_DIRS 는 도구만 쓰는 폴더라 그 안의 무엇이든, REGENERABLE 은 소스가 섞일 수 있는 이름이라 그 항목 자체일 때만
+TOOL_DIRS = ["node_modules", ".venv", "venv", "__pycache__", "*.egg-info", ".*_cache", ".next", ".turbo", "htmlcov",
+             "graphify-out"]
+REGENERABLE = [*TOOL_DIRS, "*.pyc", ".cache", "dist", "build", "target", "coverage", ".coverage", "*.tsbuildinfo",
+               "next-env.d.ts", "test-results", "playwright-report", ".DS_Store"]
 SHELLS = {"zsh", "bash", "sh", "fish", "dash", "tmux", "login"}
 PR_LIMIT = 1000
 BACKUP, BACKUP_DAYS = "refs/repo-cleanup", 30
@@ -140,8 +142,9 @@ def precious_ignored(wt: str, main: Path) -> list[str]:
         if not entry.startswith("!! "):
             continue
         rel = entry[3:].rstrip("/")
-        # 마지막 이름만 본다: 추적되는 build/ 안의 .env 는 다시 만들 수 없다 (통째로 무시된 폴더는 한 줄로 나온다)
-        if any(fnmatch.fnmatch(rel.rsplit("/", 1)[-1], g) for g in REGENERABLE):
+        # 통째로 무시된 폴더는 한 줄로 나온다. .ruff_cache 처럼 안에 .gitignore 를 둔 폴더와 추적되는 build/ 는 안쪽이 나온다
+        *dirs, last = rel.split("/")
+        if any(fnmatch.fnmatch(last, g) for g in REGENERABLE) or any(fnmatch.fnmatch(d, g) for d in dirs for g in TOOL_DIRS):
             continue
         a, b = Path(wt, rel), main / rel
         if a.is_symlink() or (a.is_file() and b.is_file() and filecmp.cmp(a, b, shallow=False)):

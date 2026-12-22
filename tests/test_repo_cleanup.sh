@@ -59,6 +59,7 @@ git branch origin/main nopr                                       # origin/main 
 git switch -q --detach main; c reuse 1; reused=$(git rev-parse HEAD); git switch -q main
 git worktree add -q "$T/wt-reused" -b wt-reused main
 echo x > "$T/wt-dirty/new.txt"; echo K=1 > "$T/wt-env/.env"; mkdir "$T/wt-done/node_modules"; : > "$T/wt-done/node_modules/m"
+mkdir -p "$T/wt-done/.ruff_cache/0.1"; echo '*' > "$T/wt-done/.ruff_cache/.gitignore"; : > "$T/wt-done/.ruff_cache/0.1/x"  # 스스로를 무시하는 폴더
 
 pr() { printf '{"number":%s,"state":"%s","headRefName":"%s","headRefOid":"%s","baseRefName":"%s","isCrossRepository":false}' "$@"; }
 echo "[$(pr 1 MERGED squashed "$squashed" main),$(pr 2 MERGED after "$after_pr" main),$(pr 3 CLOSED closed "$closed" main),$(pr 4 OPEN open "$open" stackbase),$(pr 5 MERGED stackbase "$sb" main),$(pr 6 MERGED wt-done "$done_sha" main),$(pr 7 MERGED wt-dirty "$dirty_sha" main),$(pr 8 MERGED wt-env "$env_sha" main),$(pr 9 MERGED wt-skip "$skip_sha" main),$(pr 10 MERGED wt-reused "$reused" main),$(pr 11 MERGED guarded "$guarded" main)]" > "$T/prs.json"
