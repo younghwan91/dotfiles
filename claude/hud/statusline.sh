@@ -4,7 +4,7 @@ input=$(cat)
 # jq 는 한 번만 띄운다(값 하나에 한 줄). Windows jq 는 CRLF 로 쓰므로 \r 을 뗀다.
 {
   for v in MODEL CWD PCT FIVE_HOUR_USED SEVEN_DAY_USED FIVE_HOUR_RESETS_AT SEVEN_DAY_RESETS_AT SESSION_NAME SESSION_ID; do
-    IFS= read -r "$v"
+    IFS= read -r "${v?}"
     printf -v "$v" '%s' "${!v%$'\r'}"
   done
 } < <(jq -r '[
