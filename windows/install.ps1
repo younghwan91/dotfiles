@@ -101,6 +101,19 @@ foreach ($p in $pairs) {
     }
 }
 
+# Claude Code guard hook (blocks secret reads and irreversible commands), same as install.sh. It needs a real
+# Python: uv's managed one, not the ~\.local\bin shim, which Application Control can block.
+$py = if (Get-Command uv -ErrorAction SilentlyContinue) { uv python find --no-project --system 2>$null }
+if ($py -and (Test-Path $py)) {
+    $hookDir = Join-Path $claudeDir 'hooks'
+    New-Item -ItemType Directory -Force $hookDir | Out-Null
+    Copy-Item (Join-Path $repo 'claude\hooks\guard.py') (Join-Path $hookDir 'guard.py') -Force
+    & $py (Join-Path $repo 'claude\merge_settings.py') (Join-Path $claudeDir 'settings.json') --python $py
+    Write-Host "installed: $hookDir\guard.py"
+} else {
+    Write-Warning "no Python from 'uv python find' - Claude guard hook NOT installed (uv python install, then re-run)"
+}
+
 # Terminal look: Shades of Purple + JetBrains Mono in Windows Terminal, Starship prompt and a small pwsh profile.
 # The profile is loaded by the Windows Terminal "PowerShell 7" entry (not from Documents, which Controlled folder
 # access can lock), so plain pwsh outside Windows Terminal stays untouched.

@@ -15,7 +15,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: guard tests
-        run: python3 claude/hooks/test_guard.py && python3 claude/hooks/test_guard_extra.py
+        run: python3 claude/hooks/test_guard.py && python3 claude/hooks/test_guard_extra.py && python3 claude/hooks/test_guard_windows.py
       - name: no personal info outside personal/
         run: python3 tests/check_no_personal.py
       - name: identity hooks
