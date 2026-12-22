@@ -68,7 +68,6 @@ Other links:
 | `macos/vscode/settings.json` | VS Code user settings | macOS · Linux desktop |
 | `macos/Brewfile` | `brew bundle` — **only with `--brew`** | macOS |
 | `macos/vscode/extensions.txt` | Installed by `setup/ubuntu.sh`; import manually on macOS | macOS · Linux desktop |
-| `macos/brew_*.txt` | Reference / manual import | macOS |
 
 ## Secrets
 
