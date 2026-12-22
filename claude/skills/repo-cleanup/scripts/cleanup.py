@@ -101,12 +101,15 @@ def processes() -> Iterator[tuple[str, str]]:
         return
     if not shutil.which("lsof"):
         raise RuntimeError("cannot list processes (no /proc, no lsof)")
-    pid = ""
+    pid, seen = "", set()
     for line in run(["lsof", "-a", "-d", "cwd", "-Fpn"]).stdout.splitlines():
         if line.startswith("p"):
             pid = line[1:]
+            seen.add(pid)
         elif line.startswith("n"):
             yield pid, line[1:]
+    if str(os.getpid()) not in seen:  # 나 자신도 안 보이면 목록을 믿을 수 없다
+        raise RuntimeError("lsof did not list processes")
 
 
 def busy_processes(path: str) -> list[str]:
@@ -133,11 +136,12 @@ def hidden_edits(wt: str) -> list[str]:
 def precious_ignored(wt: str, main: Path) -> list[str]:
     """git 이 무시하는 파일 중 다시 만들 수 없는 것. 원본 체크아웃과 내용이 같은 복사본은 뺀다."""
     out = []
-    for entry in git(wt, "status", "--porcelain", "--untracked-files=normal", "--ignored", "-z").split("\0"):
+    for entry in git(wt, "status", "--porcelain", "--untracked-files=all", "--ignored=matching", "-z").split("\0"):
         if not entry.startswith("!! "):
             continue
         rel = entry[3:].rstrip("/")
-        if any(fnmatch.fnmatch(part, g) for part in rel.split("/") for g in REGENERABLE):
+        # 마지막 이름만 본다: 추적되는 build/ 안의 .env 는 다시 만들 수 없다 (통째로 무시된 폴더는 한 줄로 나온다)
+        if any(fnmatch.fnmatch(rel.rsplit("/", 1)[-1], g) for g in REGENERABLE):
             continue
         a, b = Path(wt, rel), main / rel
         if a.is_symlink() or (a.is_file() and b.is_file() and filecmp.cmp(a, b, shallow=False)):
@@ -165,7 +169,7 @@ class Judge:
                      and not p["isCrossRepository"]), None)
 
     def judge(self, name: str, sha: str) -> tuple[str, str, bool]:
-        """(판정, 이유, 정말 병합된 적이 있나). 마지막 값이 False 면 커밋 없는 새 브랜치일 수 있다."""
+        """(판정, 이유, 병합된 PR 이 있나). 마지막 값이 False 면 커밋 없는 새 브랜치일 수 있다."""
         if name in self.protected:
             return KEEP, "protected", False
         prs = self.prs or []
@@ -173,6 +177,8 @@ class Judge:
             if p["state"] == "OPEN" and name in (p["headRefName"], p["baseRefName"]):
                 role = "head" if p["headRefName"] == name else "base"
                 return KEEP, f"{role} of open PR #{p['number']}", False
+        if used := next((p for p in prs if p["baseRefName"] == name), None):
+            return REVIEW, f"PR #{used['number']} was merged or aimed at it, may be a long-lived branch", False
         # 병합 검사보다 먼저, 모든 베이스에 대해: 막 만든 브랜치도 옛 PR head 나 다른 베이스의 조상일 수 있다
         for b in self.bases:
             if sha in self.trunk[b]:
@@ -189,7 +195,7 @@ class Judge:
                 return SAFE, f"merged in PR #{p['number']}", True
         for b in self.bases:
             if self.is_ancestor(sha, b):
-                return SAFE, f"merged into {b.removeprefix('refs/remotes/')}", True
+                return SAFE, f"merged into {b.removeprefix('refs/remotes/')}", False
         for b in self.bases:
             r = run(["git", "merge-tree", "--write-tree", b, sha], self.repo)
             if r.returncode == 0 and r.stdout.strip() == git(self.repo, "rev-parse", f"{b}^{{tree}}"):
@@ -286,9 +292,16 @@ def scan(path: Path, orca: dict | None, skip: list[str]) -> Repo:
 
 def _scan(repo: Repo, path: Path, orca: dict | None, skip: list[str]) -> None:
     git(path, "remote", "get-url", "origin")
+    def tracked() -> dict[str, str]:
+        return dict(line.split(" ") for line in
+                    git(path, "for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/origin").splitlines())
+
+    before = tracked()
     # 좁은 fetch 설정이면 origin/develop 이 낡은 채 남으므로 refspec 을 직접 준다. 태그는 건드리지 않는다
     git(path, "-c", "fetch.pruneTags=false", "-c", "remote.origin.pruneTags=false", "fetch", "-q", "--prune", "--no-tags",
         "origin", "+refs/heads/*:refs/remotes/origin/*")
+    for ref in before.keys() - tracked().keys():  # 서버에서 지워진 브랜치 — 여기 남은 ref 가 마지막 사본일 수 있다
+        backup(path, before[ref])
     head = run(["git", "ls-remote", "--symref", "origin", "HEAD"], path).stdout
     default = head.split("refs/heads/", 1)[1].split()[0] if "refs/heads/" in head else ""
     with ThreadPoolExecutor(3) as ex:

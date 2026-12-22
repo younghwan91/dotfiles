@@ -147,5 +147,40 @@ echo "[$(pr 20 MERGED rb "$rb" main)]" > "$T/prs.json"
 scan; scan --apply --remote
 if git ls-remote --exit-code origin rb >/dev/null && ! gone rb; then ok; else no "rebase_keeps_remote: $out"; fi
 
+# 추적되는 build/ 안의 무시된 파일, 무시된 파일만 있는 dist/
+git switch -q main; br wt-build; mkdir build; c build/Dockerfile 1; b=$(git rev-parse HEAD); squash wt-build; git push -q origin main
+git worktree add -q "$T/wt-build" wt-build; echo K=1 > "$T/wt-build/build/.env"
+br wt-dist; c d 1; d=$(git rev-parse HEAD); squash wt-dist; git push -q origin main
+git worktree add -q "$T/wt-dist" wt-dist; mkdir "$T/wt-dist/dist"; echo K=1 > "$T/wt-dist/dist/.env"
+# 병합된 통합 브랜치 next, 병합된 부모에서 막 시작한 워크트리, 서버에서 사라진 브랜치
+br next; c nx 1; nx=$(git rev-parse HEAD); git push -q origin next; squash next; git push -q origin main
+br parent; c pa 1; git worktree add -q "$T/wt-child" -b wt-child parent; git switch -q main; git merge -q --no-ff parent -m m; git push -q origin main
+br lost; c l 1; lost=$(git rev-parse HEAD); git push -q origin lost; git switch -q main; git branch -qD lost
+git --git-dir="$T/origin.git" update-ref -d refs/heads/lost
+echo "[$(pr 30 MERGED wt-build "$b" main),$(pr 31 MERGED wt-dist "$d" main),$(pr 32 MERGED next "$nx" main),$(pr 33 MERGED sub "$nx" next)]" > "$T/prs.json"
+unset ORCA_CLI_COMMAND; scan
+has env_in_tracked_build 'REVIEW worktree wt-build +\[ignored files only here: build/\.env'
+has env_in_dist 'REVIEW worktree wt-dist +\[ignored files only here: dist/\.env'
+has integration_local 'REVIEW local +next .*long-lived'
+has integration_remote 'REVIEW remote +next .*long-lived'
+has child_of_merged_is_fresh 'REVIEW worktree wt-child .*fresh'
+if git rev-parse -q --verify "refs/repo-cleanup/$(date +%F)/$lost" >/dev/null; then ok; else no pruned_tip_backed_up; fi
+
+# /proc 이 없고 lsof 가 실패하면 조용히 "아무도 안 씀" 이 되면 안 된다
+printf '#!/bin/sh\nexit 1\n' > "$T/bin/lsof"; chmod +x "$T/bin/lsof"
+if PATH="$T/bin" python3 - "$S" <<'PY2'
+import importlib.util, sys
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("cleanup", sys.argv[1])
+m = importlib.util.module_from_spec(spec); sys.modules["cleanup"] = m; spec.loader.exec_module(m)
+m.Path = lambda *a: type("P", (), {"exists": lambda self: False})()
+try:
+    list(m.processes())
+except RuntimeError:
+    sys.exit(0)
+sys.exit(1)
+PY2
+then ok; else no lsof_failure_is_not_idle; fi
+
 echo "test_repo_cleanup: $pass/$((pass + fail)) pass"
 [ "$fail" -eq 0 ]

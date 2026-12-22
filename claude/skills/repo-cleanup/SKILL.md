@@ -32,7 +32,7 @@ description: Use when finished git worktrees or local/remote branches have piled
 
 A REVIEW item is deleted only when the user names it. That holds even when you find evidence that its work landed elsewhere: give them the evidence and let them choose. A quick look for that evidence (the PR's closing comment, `git log` on the base) is worth it when there are only a few items.
 
-Then delete just that one, and put its SHA in your answer because the script's log won't have it: `orca worktree rm --worktree path:/full/path` through the `orca-cli` skill (`git worktree remove` where Orca isn't used), `git branch -D <name>`, `git push origin --delete <name>`.
+Then delete just that one. First run `git update-ref refs/repo-cleanup/$(date +%F)/<sha> <sha>` so its commits survive `git gc`, and put the SHA in your answer because the script's log won't have it. Delete with `orca worktree rm --worktree path:/full/path` through the `orca-cli` skill (`git worktree remove` where Orca isn't used), `git branch -D <name>`, `git push origin --delete <name>`.
 
 ## Undo
 
@@ -40,6 +40,7 @@ The script logs each deletion with its SHA to `~/.local/state/repo-cleanup/delet
 
 ## Common problems
 
+- **An editor started elsewhere** with a file open in a worktree is not detected; only processes running in the folder are.
 - **`no PR data from gh`**: open PRs are unknown, so nothing is SAFE. Fix `gh auth status` and scan again.
 - **`changed since the scan`**: someone is working there. Leave it.
 - **`were not in the last scan`**: they became SAFE after your report. Scan again and report them first.
