@@ -1,18 +1,27 @@
 #!/bin/bash
 input=$(cat)
 
-MODEL=$(echo "$input" | jq -r '.model.display_name // "unknown"')
-CWD=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // "~"')
+# jq 는 한 번만 띄운다(값 하나에 한 줄). Windows jq 는 CRLF 로 쓰므로 \r 을 뗀다.
+{
+  for v in MODEL CWD PCT FIVE_HOUR_USED SEVEN_DAY_USED FIVE_HOUR_RESETS_AT SEVEN_DAY_RESETS_AT SESSION_NAME SESSION_ID; do
+    IFS= read -r "${v?}"
+    printf -v "$v" '%s' "${!v%$'\r'}"
+  done
+} < <(jq -r '[
+  .model.display_name // "unknown",
+  .workspace.current_dir // .cwd // "~",
+  .context_window.used_percentage // 0,
+  .rate_limits.five_hour.used_percentage // "",
+  .rate_limits.seven_day.used_percentage // "",
+  .rate_limits.five_hour.resets_at // "",
+  .rate_limits.seven_day.resets_at // "",
+  .session_name // "",
+  .session_id // ""
+] | .[] | tostring | gsub("\n"; " ")' <<<"$input")
 # Windows(Git Bash)는 cwd 를 백슬래시로 준다. 슬래시로 바꾼다 — 경로에 "\c" 같은 열이 있으면
 # printf %b / echo -e 출력이 거기서 끊겨 뒤 줄이 전부 사라진다.
 CWD=${CWD//\\//}
-PCT=$(echo "$input" | jq -r '.context_window.used_percentage // 0' | cut -d. -f1)
-FIVE_HOUR_USED=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
-SEVEN_DAY_USED=$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage // empty')
-FIVE_HOUR_RESETS_AT=$(echo "$input" | jq -r '.rate_limits.five_hour.resets_at // empty')
-SEVEN_DAY_RESETS_AT=$(echo "$input" | jq -r '.rate_limits.seven_day.resets_at // empty')
-SESSION_NAME=$(echo "$input" | jq -r '.session_name // empty')
-SESSION_ID=$(echo "$input" | jq -r '.session_id // empty')
+PCT=${PCT%%.*}
 
 DIR_NAME="${CWD##*/}"
 
@@ -184,20 +193,22 @@ fi
 ENV_TXT="ENV ${ENV_NAME:---}"
 
 BRANCH_TXT=""
-if git -C "$CWD" rev-parse --git-dir > /dev/null 2>&1; then
-  BRANCH_NAME=$(git -C "$CWD" branch --show-current 2>/dev/null)
-  GIT_SHA=$(git -C "$CWD" rev-parse --short HEAD 2>/dev/null)
+if GIT_STATUS=$(git -C "$CWD" status --porcelain=v2 --branch 2>/dev/null); then
+  BRANCH_NAME="" GIT_SHA="" AHEAD=0 BEHIND=0 DIRTY=""
+  while read -r mark key a b; do
+    case "$mark $key" in
+      "# branch.oid") [ "$a" != "(initial)" ] && GIT_SHA=${a:0:7} ;;
+      "# branch.head") [ "$a" != "(detached)" ] && BRANCH_NAME=$a ;;
+      "# branch.ab") AHEAD=${a#+} BEHIND=${b#-} ;;
+      "# "*) ;;
+      ?*) DIRTY=1 ;;
+    esac
+  done <<< "$GIT_STATUS"
   BRANCH_TXT="BRN ${BRANCH_NAME}"
   [ -n "$GIT_SHA" ] && BRANCH_TXT="${BRANCH_TXT} #${GIT_SHA}"
-  if [ -n "$(git -C "$CWD" status --porcelain 2>/dev/null)" ]; then
-    BRANCH_TXT="${BRANCH_TXT} ●"
-  fi
-  COUNTS=$(git -C "$CWD" rev-list --left-right --count '@{u}...HEAD' 2>/dev/null)
-  if [ -n "$COUNTS" ]; then
-    read -r BEHIND AHEAD <<< "$COUNTS"
-    [ "${AHEAD:-0}" -gt 0 ] 2>/dev/null && BRANCH_TXT="${BRANCH_TXT} ↑${AHEAD}"
-    [ "${BEHIND:-0}" -gt 0 ] 2>/dev/null && BRANCH_TXT="${BRANCH_TXT} ↓${BEHIND}"
-  fi
+  [ -n "$DIRTY" ] && BRANCH_TXT="${BRANCH_TXT} ●"
+  [ "$AHEAD" -gt 0 ] && BRANCH_TXT="${BRANCH_TXT} ↑${AHEAD}"
+  [ "$BEHIND" -gt 0 ] && BRANCH_TXT="${BRANCH_TXT} ↓${BEHIND}"
 fi
 # 참고: 변경 표시 점과 ahead/behind 수는 예전엔 브랜치 이름과 다른 색(복숭아/금색)
 # 이었다. 이제 브랜치의 민트색을 같이 쓴다 — 4번째 열을 맞추려면 브랜치 칸

@@ -8,8 +8,6 @@ while IFS= read -r f; do
   case $f in *.sh) files+=("$f"); continue ;; esac
   head -1 "$f" | grep -qE '^#!.*[/ ](ba)?sh( |$)' && files+=("$f")
 done < <(git ls-files)
-for lib in git/hooks/_*.sh; do [ -f "$lib" ] && files+=("$lib"); done
-mapfile -t files < <(printf '%s\n' "${files[@]}" | sort -u)
 # 버전을 고정한다 — 시스템 shellcheck 와 uvx 최신판은 규칙 집합이 달라
 # 로컬 pre-push 만 새 경고(SC2336·SC2337, 0.11)로 막혔다(2026-12-20). 올릴 땐 경고를 먼저 고친다.
 SC_PIN=shellcheck-py==0.11.0.1

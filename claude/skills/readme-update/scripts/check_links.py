@@ -21,7 +21,8 @@ FENCE = re.compile(r"^```.*?^```", re.S | re.M)
 
 
 def slug(heading: str) -> str:
-    h = re.sub(r"[^\w\- ]", "", heading.strip().lower(), flags=re.U)
+    h = re.sub(r"`|\*\*|\[|\]\([^)]*\)", "", heading)
+    h = re.sub(r"[^\w\- ]", "", h.strip().lower(), flags=re.U)
     return h.replace(" ", "-")
 
 
@@ -30,7 +31,7 @@ def anchors(path: Path) -> set[str]:
     seen: dict[str, int] = {}
     out = set()
     for m in re.finditer(r"^#{1,6} +(.+?) *#*$", text, re.M):
-        s = slug(re.sub(r"`|\*\*|\[|\]\([^)]*\)", "", m.group(1)))
+        s = slug(m.group(1))
         n = seen.get(s, 0)
         out.add(s if n == 0 else f"{s}-{n}")
         seen[s] = n + 1

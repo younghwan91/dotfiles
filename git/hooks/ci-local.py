@@ -231,9 +231,6 @@ def main() -> int:
 
     sha = sys.argv[1] if len(sys.argv) > 1 else "HEAD"
     top = Path(git("rev-parse", "--show-toplevel"))
-    light = not os.environ.get("CI_LOCAL_FULL") and is_public(top)
-    if light:
-        say(f"{D}ci-local: 공개 레포 — 빠른 스텝만 돈다(pytest·변이 검사는 GitHub CI). 전체는 CI_LOCAL_FULL=1{R}")
     common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
     # 훅은 GIT_DIR 등을 물려받는다. 링크된 워크트리에서 푸시하면 그게 그 워크트리의 gitdir 이라,
     # 아래 `git checkout --detach ... cwd=wt` 가 cwd(전용 워크트리)가 아니라 **푸시한 워크트리의
@@ -254,6 +251,9 @@ def main() -> int:
             continue
     if wf_text is None:
         return 0  # CI 없는 레포
+    light = not os.environ.get("CI_LOCAL_FULL") and is_public(top)
+    if light:
+        say(f"{D}ci-local: 공개 레포 — 빠른 스텝만 돈다(pytest·변이 검사는 GitHub CI). 전체는 CI_LOCAL_FULL=1{R}")
 
     wf = yaml.safe_load(wf_text) or {}
     py = pick_python(wf)

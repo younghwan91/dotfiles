@@ -24,12 +24,6 @@ HOME = os.path.expanduser("~")
 # ---------------------------------------------------------------- 비밀 파일
 ENV_NAME = re.compile(r"^\.env(\.[\w.-]+)?$")
 SAFE_ENV = re.compile(r"^\.env\.(example|sample|template|dist|defaults?)$")
-SECRET_ABS = {
-    os.path.join(HOME, ".claude/.credentials.json"),
-    os.path.join(HOME, ".zshenv.local"),
-    os.path.join(HOME, ".pgpass"),
-    os.path.join(HOME, ".netrc"),
-}
 SSH_DIR = os.path.join(HOME, ".ssh")
 SECRET_BASENAMES = {".credentials.json", ".zshenv.local", ".pgpass", ".netrc"}
 
@@ -44,7 +38,7 @@ def is_secret_path(p, cwd=""):
     if ENV_NAME.match(base) or base in SECRET_BASENAMES:
         return True
     ap = os.path.normpath(os.path.join(cwd or "/", p)) if not os.path.isabs(p) else os.path.normpath(p)
-    if ap in SECRET_ABS or re.match(r"^/proc/[^/]+/environ$", ap):
+    if re.match(r"^/proc/[^/]+/environ$", ap):
         return True
     if ap.startswith(SSH_DIR + "/"):
         b = os.path.basename(ap)
