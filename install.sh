@@ -112,25 +112,11 @@ link npm/npmrc  ~/.npmrc
 
 # Claude Code 상태 줄 — settings.json 의 statusLine 키만 건드린다.
 link claude/hud/statusline.sh ~/.claude/hud/statusline.sh
-if command -v python3 >/dev/null; then
-  python3 - "$HOME/.claude/settings.json" <<'PY'
-import json, os, sys
-p = sys.argv[1]
-d = json.load(open(p)) if os.path.exists(p) else {}
-want = {"type": "command", "command": "bash $HOME/.claude/hud/statusline.sh"}
-if d.get("statusLine") != want:
-    d["statusLine"] = want
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, "w") as f:
-        json.dump(d, f, indent=2, ensure_ascii=False); f.write("\n")
-    print("  → ~/.claude/settings.json statusLine 설정")
-PY
-fi
 # personal 은 내 PC 라 전역 CLAUDE.md 도 늘 링크한다 — 옵션을 빠뜨린 PC 하나가 옛 규칙으로 돈 적이 있다
 if [ "$with_claude_md" = 1 ] || [ "$profile" = personal ]; then link claude/CLAUDE.md ~/.claude/CLAUDE.md; fi
 
 # Claude Code 가드 훅 + 에이전트 — 가드는 --dangerously-skip-permissions 에서도 비밀값 열람과
-# 되돌릴 수 없는 명령을 막는다. PreToolUse 항목과 permissions.deny 만 병합한다.
+# 되돌릴 수 없는 명령을 막는다. settings.json 에는 statusLine, PreToolUse 항목, permissions.deny 만 병합한다.
 link claude/hooks/guard.py ~/.claude/hooks/guard.py
 if command -v python3 >/dev/null; then
   python3 - "$HOME/.claude/settings.json" <<'PY'
@@ -138,6 +124,11 @@ import json, os, sys
 p = sys.argv[1]
 d = json.load(open(p)) if os.path.exists(p) else {}
 changed = False
+status = {"type": "command", "command": "bash $HOME/.claude/hud/statusline.sh"}
+if d.get("statusLine") != status:
+    d["statusLine"] = status
+    changed = True
+    print("  → ~/.claude/settings.json statusLine 설정")
 # fail-open: guard.py 가 없으면(dotfiles 체크아웃을 옮겼을 때 등) exit 2 가 모든 도구를 막아 버린다.
 want_entry = {"matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep",
               "hooks": [{"type": "command", "timeout": 10,
@@ -156,9 +147,10 @@ for r in ["Read(~/.claude/.credentials.json)", "Read(~/.ssh/id_*)", "Read(~/.zsh
     if r not in deny:
         deny.append(r); changed = True
 if changed:
+    os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w") as f:
         json.dump(d, f, indent=2, ensure_ascii=False); f.write("\n")
-    print("  → ~/.claude/settings.json 가드 훅 + permissions.deny 설정")
+    print("  → ~/.claude/settings.json 갱신")
 PY
 fi
 
@@ -188,7 +180,7 @@ im_not_ai_sha=e9793d7
 im_not_ai_dir="$HOME/.local/share/agent-skills/im-not-ai"
 if [ -z "${INSTALL_SKIP_SERVICES:-}" ] && command -v git >/dev/null; then
   { [ -d "$im_not_ai_dir/.git" ] || git clone -q https://github.com/epoko77-ai/im-not-ai "$im_not_ai_dir"; } \
-    && git -C "$im_not_ai_dir" fetch -q origin 2>/dev/null; git -C "$im_not_ai_dir" checkout -q "$im_not_ai_sha" 2>/dev/null \
+    && { git -C "$im_not_ai_dir" cat-file -e "$im_not_ai_sha^{commit}" 2>/dev/null || git -C "$im_not_ai_dir" fetch -q origin 2>/dev/null; }; git -C "$im_not_ai_dir" checkout -q "$im_not_ai_sha" 2>/dev/null \
     && (cd "$im_not_ai_dir" && ./install.sh --claude-only >/dev/null 2>&1) \
     && echo "  ${G}→${R} humanize-korean @ $im_not_ai_sha" || echo "  ${Y}참고${R} humanize-korean 설치 실패 — 나중에 install.sh 를 다시"
   # Claude 밖의 에이전트(Codex·Antigravity 등)는 upstream 의 범용 번들을 쓴다 — 같은 진단·윤문·마무리 역할 파일과

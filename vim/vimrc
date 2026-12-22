@@ -304,8 +304,8 @@ map <leader>x :e ~/buffer.md<cr>
 
 " --- 비주얼 모드 ---
 " 선택한 텍스트로 검색
-vnoremap <silent> * :<C-u>call VisualSelection('', '')<CR>/<C-R>=@/<CR><CR>
-vnoremap <silent> # :<C-u>call VisualSelection('', '')<CR>?<C-R>=@/<CR><CR>
+vnoremap <silent> * :<C-u>call VisualSelection()<CR>/<C-R>=@/<CR><CR>
+vnoremap <silent> # :<C-u>call VisualSelection()<CR>?<C-R>=@/<CR><CR>
 
 
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
@@ -353,14 +353,6 @@ command! Bclose call <SID>BufcloseCloseIt()
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
 " => 헬퍼 함수
 """""""""""""""""""""""""""""""""""""""""""""""""""""""""""""""
-" paste 가 켜져 있으면 상태 줄용 'PASTE MODE' 반환
-function! HasPaste()
-    if &paste
-        return 'PASTE MODE  '
-    endif
-    return ''
-endfunction
-
 " 줄 끝 공백 제거
 function! CleanExtraSpaces()
     let save_cursor = getpos(".")
@@ -391,18 +383,12 @@ function! <SID>BufcloseCloseIt()
 endfunction
 
 " 비주얼 선택 검색용 헬퍼
-function! VisualSelection(direction, extra_filter) range
+function! VisualSelection() range
     let l:saved_reg = @"
     execute "normal! vgvy"
 
     let l:pattern = escape(@", "\\/.*'$^~[]")
     let l:pattern = substitute(l:pattern, "\n$", "", "")
-
-    if a:direction == 'gv'
-        call feedkeys(":Ack '" . l:pattern . "' ")
-    elseif a:direction == 'replace'
-        call feedkeys(":%s" . '/'. l:pattern . '/')
-    endif
 
     let @/ = l:pattern
     let @" = l:saved_reg
