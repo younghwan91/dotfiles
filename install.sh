@@ -119,39 +119,7 @@ if [ "$with_claude_md" = 1 ] || [ "$profile" = personal ]; then link claude/CLAU
 # 되돌릴 수 없는 명령을 막는다. settings.json 에는 statusLine, PreToolUse 항목, permissions.deny 만 병합한다.
 link claude/hooks/guard.py ~/.claude/hooks/guard.py
 if command -v python3 >/dev/null; then
-  python3 - "$HOME/.claude/settings.json" <<'PY'
-import json, os, sys
-p = sys.argv[1]
-d = json.load(open(p)) if os.path.exists(p) else {}
-changed = False
-status = {"type": "command", "command": "bash $HOME/.claude/hud/statusline.sh"}
-if d.get("statusLine") != status:
-    d["statusLine"] = status
-    changed = True
-    print("  → ~/.claude/settings.json statusLine 설정")
-# fail-open: guard.py 가 없으면(dotfiles 체크아웃을 옮겼을 때 등) exit 2 가 모든 도구를 막아 버린다.
-want_entry = {"matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep",
-              "hooks": [{"type": "command", "timeout": 10,
-                         "command": '[ -f "$HOME/.claude/hooks/guard.py" ] && python3 "$HOME/.claude/hooks/guard.py"; exit 0'}]}
-pre = d.setdefault("hooks", {}).setdefault("PreToolUse", [])
-mine = [g for g in pre if any("guard.py" in h.get("command", "") for h in g.get("hooks", []))]
-if mine != [want_entry]:
-    pre[:] = [g for g in pre if g not in mine] + [want_entry]
-    changed = True
-deny = d.setdefault("permissions", {}).setdefault("deny", [])
-# .env 규칙은 넣지 않는다: Read/Edit deny 는 cwd 기준이고 가드가 안내하는 안전한 대안
-# (cut -d= -f1, grep -q)까지 막는다. .env 는 어디서든 guard.py 가 처리한다.
-for r in [x for x in deny if x in ("Read(**/.env)", "Read(**/.env.local)", "Read(**/.env.production)", "Edit(**/.env)", "Write(**/.env)")]:
-    deny.remove(r); changed = True
-for r in ["Read(~/.claude/.credentials.json)", "Read(~/.ssh/id_*)", "Read(~/.zshenv.local)", "Read(~/.pgpass)"]:
-    if r not in deny:
-        deny.append(r); changed = True
-if changed:
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, "w") as f:
-        json.dump(d, f, indent=2, ensure_ascii=False); f.write("\n")
-    print("  → ~/.claude/settings.json 갱신")
-PY
+  python3 "$repo/claude/merge_settings.py" "$HOME/.claude/settings.json" --statusline
 fi
 
 # Orca 에이전트 스킬(orca-cli, orchestration, computer-use)을 ~/.agents/skills 에 깔고 Claude Code 에 링크한다.
