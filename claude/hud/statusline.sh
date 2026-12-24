@@ -192,8 +192,9 @@ elif [ -n "$CONDA_DEFAULT_ENV" ] && [ "$CONDA_DEFAULT_ENV" != "base" ]; then
 fi
 ENV_TXT="ENV ${ENV_NAME:---}"
 
+# --no-optional-locks: 여기서 index.lock 을 잡으면 그 순간의 git add·commit 이 실패한다
 BRANCH_TXT=""
-if GIT_STATUS=$(git -C "$CWD" status --porcelain=v2 --branch 2>/dev/null); then
+if GIT_STATUS=$(git --no-optional-locks -C "$CWD" status --porcelain=v2 --branch 2>/dev/null); then
   BRANCH_NAME="" GIT_SHA="" AHEAD=0 BEHIND=0 DIRTY=""
   while read -r mark key a b; do
     case "$mark $key" in
@@ -347,10 +348,13 @@ if [ -f "$CACHE_FILE" ]; then
   CACHE_TS=$(sed -n '1p' "$CACHE_FILE")
   [ -n "$CACHE_TS" ] && CACHE_AGE=$((NOW - CACHE_TS))
 fi
-if [ "$CACHE_AGE" -gt 1800 ]; then
+# 실패도 기억해 5분 뒤에 다시 해 본다 — 오프라인이면 새로 고칠 때마다 2초씩 멈췄다
+TRY_TS=$(cat "$CACHE_FILE.try" 2>/dev/null)
+if [ "$CACHE_AGE" -gt 1800 ] && [ $((NOW - ${TRY_TS:-0})) -gt 300 ]; then
+  echo "$NOW" > "$CACHE_FILE.try"
   FRESH=$(timeout 2 curl -s 'wttr.in/?format=%l|%C|%t' 2>/dev/null)
   if echo "$FRESH" | grep -qE '^[^|]+\|[^|]+\|[+-]?[0-9]+'; then
-    { echo "$NOW"; echo "$FRESH"; } > "$CACHE_FILE"
+    { echo "$NOW"; echo "$FRESH"; } > "$CACHE_FILE.$$" && mv "$CACHE_FILE.$$" "$CACHE_FILE"  # 여러 세션이 같이 쓴다
   fi
 fi
 if [ -f "$CACHE_FILE" ]; then

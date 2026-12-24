@@ -335,9 +335,15 @@ def main() -> int:
         shutil.rmtree(wt, ignore_errors=True)
         git("worktree", "add", "--detach", "--force", str(wt), sha, cwd=top)
     else:
-        git("checkout", "--detach", "--force", sha, cwd=wt)
-        git("clean", "-fdxq", "-e", ".pytest_cache", "-e", ".ruff_cache",
-            "-e", ".mypy_cache", cwd=wt)
+        try:
+            git("checkout", "--detach", "--force", sha, cwd=wt)
+            git("clean", "-fdxq", "-e", ".pytest_cache", "-e", ".ruff_cache",
+                "-e", ".mypy_cache", cwd=wt)
+        except subprocess.CalledProcessError:
+            # 지난 실행이 강제로 죽어 index.lock 등이 남았다 — 그대로 두면 이 레포의 푸시가 계속 막힌다. 새로 만든다
+            shutil.rmtree(wt, ignore_errors=True)
+            git("worktree", "prune", cwd=top)
+            git("worktree", "add", "--detach", "--force", str(wt), sha, cwd=top)
     _WT.append((top, wt))
     # sparse checkout 인 메인 체크아웃(예: 몇 파일만 받는 운영 체크아웃)
     # 에서 만든 워크트리는 그 sparse 패턴을 **물려받는다**. 그러면 CI 가

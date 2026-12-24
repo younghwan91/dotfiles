@@ -32,6 +32,7 @@
 from __future__ import annotations
 
 import difflib
+import fcntl
 import os
 import re
 import shlex
@@ -239,6 +240,11 @@ def main() -> int:
     host = os.environ.get("CRON_HOST") or socket.gethostname().split(".")[0]
     stamp = time.strftime("%F %T")
 
+    # 읽고-고쳐-쓰는 동안 잠근다 — 푸시마다 도는 두 실행이 겹치면 먼저 읽은 쪽이 옛 crontab 을 되돌려 놓았다
+    state = Path.home() / ".local/state/cron-install"
+    state.mkdir(parents=True, exist_ok=True)
+    lock = open(state / "lock", "w")  # noqa: SIM115 — main 이 끝날 때까지 쥔다
+    fcntl.flock(lock, fcntl.LOCK_EX)
     current = read_crontab()
     free, old_blocks = split_blocks(current)
 
@@ -307,8 +313,6 @@ def main() -> int:
         print("\n".join(diff))
         return 0
 
-    state = Path.home() / ".local/state/cron-install"
-    state.mkdir(parents=True, exist_ok=True)
     backup = state / f"crontab.{time.strftime('%Y%m%d-%H%M%S')}"
     backup.write_text(current)
     r = subprocess.run(["crontab", "-"], input=new, text=True, capture_output=True)

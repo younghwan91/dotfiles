@@ -39,8 +39,10 @@ else
 fi
 
 # SSH 호스트 키·암호 프롬프트에서 멈추지 않고, 자격증명 창도 띄우지 않는다.
-export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
+export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3}"
 export GIT_TERMINAL_PROMPT=0
+# 연결만 받고 답이 없는 서버 하나가 전체를 멈추지 않게: 30초 동안 1KB/s 아래면 그 레포는 실패로 친다
+export GIT_HTTP_LOW_SPEED_LIMIT="${GIT_HTTP_LOW_SPEED_LIMIT:-1000}" GIT_HTTP_LOW_SPEED_TIME="${GIT_HTTP_LOW_SPEED_TIME:-30}"
 
 # 커밋을 받아도 되면 "" 를, 아니면 보류 사유를 출력한다.
 ci_verdict() {

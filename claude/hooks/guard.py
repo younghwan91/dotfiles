@@ -214,8 +214,9 @@ def split_commands(cmd):
     out = [p for p in out if p]
     # 치환 안의 명령: (앞 맥락, 안쪽 문자열). 큰따옴표 안 $( ) 와 `...` 도 산다(작은따옴표 안만 죽는다).
     inner = []
+    blanked = blank_quotes(cmd)  # 한 번만 — 치환마다 앞부분을 다시 훑으면 큰 스크립트에서 훅 제한 시간(10초)을 넘긴다
     for s0, _end, body in find_substs(cmd):
-        inner.append((blank_quotes(cmd[:s0]).rstrip().rstrip('"'), body))
+        inner.append((blanked[:s0].rstrip().rstrip('"')[-200:], body))  # 쓰는 곳(LOAD_CTX)은 끝만 본다
     return out, inner
 
 
