@@ -26,6 +26,8 @@ jobs:
         run: bash tests/test_cron_install.sh
       - name: install profiles
         run: bash tests/test_install.sh
+      - name: status line
+        run: bash tests/test_statusline.sh
       - name: shellcheck
         run: bash tests/test_shellcheck.sh
       - name: powershell parses

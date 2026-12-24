@@ -259,28 +259,34 @@ case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*)
 ;; esac
 
 CPU_IDLE=$(top -bn1 2>/dev/null | awk -F',' '/Cpu\(s\)/{for(i=1;i<=NF;i++) if($i ~ /id/) print $i}' | grep -o '[0-9.]*')
-CPU_PCT=100
+CPU_PCT=""
 if [ -n "$WIN_STAT" ]; then
   CPU_PCT=$(echo "$WIN_STAT" | awk '{print $1}')
 elif [ -n "$CPU_IDLE" ]; then
   CPU_PCT=$(awk -v idle="$CPU_IDLE" 'BEGIN{printf "%d", 100-idle}')
 fi
-CPU_COLOR=$(pct_color "$CPU_PCT")
-CPU_BAR=$(bar "$CPU_PCT")
-CPU_TXT="CPU ${CPU_BAR} $(pad3 "$CPU_PCT")%"
+# 못 읽으면(macOS 에는 top -bn1 도 free 도 없다) 빈 칸 — 100%·0% 같은 없는 값을 지어내지 않는다
+CPU_COLOR="" CPU_TXT=""
+if [ -n "$CPU_PCT" ]; then
+  CPU_COLOR=$(pct_color "$CPU_PCT")
+  CPU_BAR=$(bar "$CPU_PCT")
+  CPU_TXT="CPU ${CPU_BAR} $(pad3 "$CPU_PCT")%"
+fi
 
 if [ -n "$WIN_STAT" ]; then
   read -r _ MEM_TOTAL MEM_USED <<< "$WIN_STAT"
 else
   read -r MEM_TOTAL MEM_USED <<< "$(free -m 2>/dev/null | awk '/^Mem:/{print $2, $3}')"
 fi
-MEM_PCT=0
-[ -n "$MEM_TOTAL" ] && [ "$MEM_TOTAL" -gt 0 ] && MEM_PCT=$((MEM_USED * 100 / MEM_TOTAL))
-MEM_COLOR=$(pct_color "$MEM_PCT")
-MEM_BAR=$(bar "$MEM_PCT")
-MEM_USED_GB=$(awk -v m="$MEM_USED" 'BEGIN{printf "%.1f", m/1024}')
-MEM_TOTAL_GB=$(awk -v m="$MEM_TOTAL" 'BEGIN{printf "%.1f", m/1024}')
-MEM_TXT="MEM ${MEM_BAR} $(pad3 "$MEM_PCT")% (${MEM_USED_GB}/${MEM_TOTAL_GB}GB)"
+MEM_COLOR="" MEM_TXT=""
+if [ -n "$MEM_TOTAL" ] && [ "$MEM_TOTAL" -gt 0 ]; then
+  MEM_PCT=$((MEM_USED * 100 / MEM_TOTAL))
+  MEM_COLOR=$(pct_color "$MEM_PCT")
+  MEM_BAR=$(bar "$MEM_PCT")
+  MEM_USED_GB=$(awk -v m="$MEM_USED" 'BEGIN{printf "%.1f", m/1024}')
+  MEM_TOTAL_GB=$(awk -v m="$MEM_TOTAL" 'BEGIN{printf "%.1f", m/1024}')
+  MEM_TXT="MEM ${MEM_BAR} $(pad3 "$MEM_PCT")% (${MEM_USED_GB}/${MEM_TOTAL_GB}GB)"
+fi
 
 TEMP=""
 TZ_PATH=$(grep -l "x86_pkg_temp" /sys/class/thermal/thermal_zone*/type 2>/dev/null | head -1 | sed 's/type$/temp/')
@@ -386,7 +392,9 @@ fi
 
 # node 한 번 호출로 모든 슬롯의 맨 글을 정해진 순서대로 열 폭에 맞춘다(표시 폭
 # 기준). 그다음 맞춘 글마다 제 색을 입혀 줄을 조립한다.
-mapfile -t FIT < <(fit_all \
+# mapfile 은 쓰지 않는다 — macOS 의 /bin/bash 3.2 에는 없어 모든 칸이 비었다.
+FIT=()
+while IFS= read -r line; do FIT+=("$line"); done < <(fit_all \
   "$MODEL_TXT" "$COL_AB" "$DIR_TXT" "$COL_AB" "$ENV_TXT" "$COL_C" "$BRANCH_TXT" "$COL_D" \
   "$FIVE_HOUR_TXT" "$COL_AB" "$SEVEN_DAY_TXT" "$COL_AB" "$CTX_TXT" "$COL_C" \
   "$CPU_TXT" "$COL_AB" "$MEM_TXT" "$COL_AB" "$TEMP_TXT" "$COL_C" "$PC_TXT" "$COL_D" \

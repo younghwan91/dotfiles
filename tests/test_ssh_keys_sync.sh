@@ -25,5 +25,16 @@ run "file://$T/gh.keys" --check || no "check should pass after sync"
 run "file://$T/missing.keys" && no "unreachable should fail"
 [ "$before" = "$(cat "$T/ak")" ] || no "unreachable changed the file"
 
-[ $fail -eq 0 ] && echo "test_ssh_keys_sync: 9/9 pass"
+# 옵션이 앞에 붙은 personal 키도 남기고, 같은 키는 한 번만
+{ echo; echo 'from="*.lan,box",no-pty ssh-ed25519 AAAAopt me@vpn'; k gh1; } > "$T/p/ssh/authorized_keys"
+run "file://$T/gh.keys" || no "sync with key options failed"
+grep -qxF 'from="*.lan,box",no-pty ssh-ed25519 AAAAopt me@vpn' "$T/ak" || no "key with options dropped"
+[ "$(grep -c AAAAgh1 "$T/ak")" = 1 ] || no "duplicate key kept"
+
+# personal 키 파일이 없어도 GitHub 키로 맞춘다 (전엔 메시지 없이 1 로 끝났다)
+rm "$T/p/ssh/authorized_keys"
+run "file://$T/gh.keys" || no "sync without personal keys failed"
+[ "$(grep -vc '^#' "$T/ak")" = 2 ] || no "wrong keys without personal file"
+
+[ $fail -eq 0 ] && echo "test_ssh_keys_sync: 14/14 pass"
 exit $fail

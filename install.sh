@@ -128,7 +128,7 @@ fi
 orca_cli=orca-ide; [ "$os" = darwin ] && orca_cli=orca
 if [ -z "${INSTALL_SKIP_SERVICES:-}" ] && command -v $orca_cli >/dev/null; then
   $orca_cli skills install --skill orca-cli --skill orchestration --skill computer-use --agent claude 2>&1 \
-    | sed "s/^/  ${D}orca 스킬${R} /"
+    | sed "s/^/  ${D}orca 스킬${R} /" || echo "  ${Y}참고${R} Orca 스킬 설치 실패 — 나중에 install.sh 를 다시"
 fi
 
 # 이 레포의 스킬(claude/skills/<이름>/SKILL.md) — 실물은 ~/.agents/skills 에 링크하고(Codex·Gemini 등 Agent Skills 표준 도구가 읽는 자리),
@@ -170,8 +170,10 @@ fi
 # ---- Linux: Google Drive 마운트 (사용자 서비스. gdrive 리모트가 생긴 뒤에만 켠다) ----
 if [ "$os" = linux ] && [ -z "${INSTALL_SKIP_SERVICES:-}" ] && command -v systemctl >/dev/null; then
   link linux/systemd/rclone-gdrive.service ~/.config/systemd/user/rclone-gdrive.service
-  systemctl --user daemon-reload
-  if command -v rclone >/dev/null && rclone listremotes 2>/dev/null | grep -qx 'gdrive:'; then
+  # 사용자 버스가 없으면(컨테이너·su) 실패한다 — 여기서 멈추면 아래 personal 링크와 git 신원이 빠진다
+  if ! systemctl --user daemon-reload 2>/dev/null; then
+    echo "  ${Y}참고${R} systemd 사용자 세션이 없다 — 로그인한 세션에서 install.sh 를 다시 실행"
+  elif command -v rclone >/dev/null && rclone listremotes 2>/dev/null | grep -qx 'gdrive:'; then
     systemctl --user enable --now rclone-gdrive.service >/dev/null 2>&1 && echo "  ${G}→${R} rclone-gdrive.service (~/gdrive)"
   else
     echo "  ${Y}참고${R} gdrive 리모트가 아직 없다 — setup/MANUAL.md §3 을 한 뒤 install.sh 를 다시 실행"
@@ -228,7 +230,7 @@ if compgen -G "$HOME/.ssh/config.d/*.conf" >/dev/null; then
   want=$(awk 'NR==1 && $0=="Include config.d/*.conf" {skip=1; next} skip && $0=="" {skip=0; next} {skip=0; print}' ~/.ssh/config \
          | awk '{a[NR]=$0} END {n=NR; while (n>0 && a[n]=="") n--; for (i=1;i<=n;i++) print a[i]}' \
          | sed '/^Match all$/{N; /\nInclude config\.d\/\*\.conf$/d;}')
-  want=$(printf '%s\n\nMatch all\nInclude config.d/*.conf' "$want" | sed '1{/^$/d}')
+  want=$(printf '%s\n\nMatch all\nInclude config.d/*.conf' "$want" | sed '1{/^$/d;}')
   if [ "$want" != "$(cat ~/.ssh/config)" ]; then
     cp -p ~/.ssh/config ~/.ssh/config.bak-dotfiles
     printf '%s\n' "$want" > ~/.ssh/config.new && chmod 600 ~/.ssh/config.new && mv ~/.ssh/config.new ~/.ssh/config
