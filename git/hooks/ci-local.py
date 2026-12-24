@@ -216,7 +216,7 @@ def default_branch(top: Path) -> str:
 def job_context(raw_env: dict[str, str], gh_ctx: dict[str, str], py: str) -> tuple[dict[str, str], dict[str, str]]:
     """잡 env 를 풀고 스텝용 문맥을 만든다. 잡 env 에도 `${{ matrix.python-version }}` 이 온다
     (UV_PYTHON 등) — 매트릭스 값 없이 풀면 원문이 그대로 남아 uv 가 그 글자를 파이썬 이름으로
-    찾다 죽었다(portfolio-research, 2026-12-20)."""
+    찾다 죽었다(2026-12-20)."""
     base = {"matrix.python-version": py, **gh_ctx}
     job_env = resolve_env(raw_env, base) or {k: v for k, v in raw_env.items() if "${{" not in v}
     return job_env, {**base, **{f"env.{k}": v for k, v in job_env.items()}}

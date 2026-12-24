@@ -27,5 +27,16 @@ check link.txt '- [tool](https://github.com/secretname/tool): a thing\n' 0
 check clone.txt 'git clone --depth 1 https://github.com/secretname/r /tmp/r\n' 0
 check mixed.txt 'see https://github.com/secretname/r by secretname\n' 1
 check other.txt 'https://github.com/someone/secretname\n' 1   # 남의 레포 경로에 든 이름은 그대로 잡는다
-[ $fail -eq 0 ] && echo "test_check_no_personal: 10/10 pass"
+# 링크된 워크트리에는 personal/ 이 없다 — 메인 체크아웃의 패턴을 쓴다
+rm -f ./*.txt; echo personal/ > .gitignore; git add -A; git -c user.name=t -c user.email=t@t.t commit -qm x
+git worktree add -q "$T/wt" 2>/dev/null; echo secretname > "$T/wt/leak.txt"; git -C "$T/wt" add -A
+mv "$T/p" personal
+(cd "$T/wt" && unset DOTFILES_PERSONAL && HOME="$T/h" python3 tests/check_no_personal.py >/dev/null 2>&1) && { echo "FAIL worktree uses the main checkout's patterns"; fail=1; }
+# 패턴이 없을 때: 내 PC(personal 프로필)면 실패, 아니면(CI·남의 PC) IP 만 보고 통과
+mv personal "$T/p"; mkdir -p "$T/h/.config/dotfiles"; rm -f leak.txt
+(unset DOTFILES_PERSONAL; HOME="$T/h" python3 tests/check_no_personal.py >/dev/null 2>&1) || { echo "FAIL no patterns, no profile should pass"; fail=1; }
+echo personal > "$T/h/.config/dotfiles/profile"
+(unset DOTFILES_PERSONAL; HOME="$T/h" python3 tests/check_no_personal.py >/dev/null 2>&1) && { echo "FAIL no patterns on a personal PC should fail"; fail=1; }
+
+[ $fail -eq 0 ] && echo "test_check_no_personal: 13/13 pass"
 exit $fail

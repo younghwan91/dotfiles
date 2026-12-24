@@ -11,13 +11,30 @@ import subprocess
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
-pat_file = pathlib.Path(os.environ.get("DOTFILES_PERSONAL", root / "personal")) / "leak-patterns.txt"
+
+
+def personal_dir():
+    """personal/ 은 무시되는 폴더라 메인 체크아웃에만 있다 — 링크된 워크트리에서도 거기 것을 쓴다."""
+    if os.environ.get("DOTFILES_PERSONAL"):
+        return pathlib.Path(os.environ["DOTFILES_PERSONAL"])
+    if (root / "personal").is_dir():
+        return root / "personal"
+    r = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root, capture_output=True, text=True)
+    return pathlib.Path(r.stdout.strip() or root).parent / "personal"
+
+
+pat_file = personal_dir() / "leak-patterns.txt"
 patterns = []
 if pat_file.exists():
     for line in pat_file.read_text().splitlines():
         line = line.strip()
         if line and not line.startswith("#"):
             patterns.append(re.compile(line, re.I))
+else:
+    # 내 PC 에서 패턴이 없으면 검사가 거의 아무것도 안 본다 — 통과로 치지 않는다
+    prof = pathlib.Path.home() / ".config/dotfiles/profile"
+    if prof.exists() and prof.read_text().strip() == "personal":
+        sys.exit(f"check_no_personal: personal profile but no {pat_file} — clone the personal repo (install.sh --profile personal)")
 # 이 레포 주인의 GitHub 링크는 공개 정보다(README 하단의 내 레포 목록, clone 주소). 주인 이름은
 # origin 에서 읽는다 — 하드코딩하면 그 이름이 다시 공개 파일에 들어간다. 링크를 지운 뒤 남은 글자만 검사한다.
 _origin = subprocess.run(["git", "remote", "get-url", "origin"], cwd=root, capture_output=True, text=True).stdout.strip()
