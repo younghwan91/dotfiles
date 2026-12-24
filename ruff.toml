@@ -1,4 +1,6 @@
 # 줄 길이는 보지 않는다 — 한국어 주석·긴 정규식이 많다. 나머지는 버그·단순화·import 정리.
+target-version = "py310"  # git/hooks/ci-local.py 의 최소 버전
+
 [lint]
 select = ["E", "F", "W", "B", "UP", "SIM", "I"]
 ignore = ["E501"]

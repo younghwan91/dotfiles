@@ -56,7 +56,7 @@ git 도 같은 방식이다: `git/gitconfig` 가 자격 증명 도우미용 `~/.
 | 레포 안 | 링크 위치 | OS |
 |---|---|---|
 | `vim/vimrc` | `~/.vimrc` — 첫 실행 때 Vundle 과 플러그인 설치 | 전체 |
-| `npm/npmrc` | `~/.npmrc` | 전체 |
+| `npm/npmrc` | `~/.npmrc` — 링크가 아니라 없을 때만 복사(`npm login` 이 토큰을 거기 적는다) | 전체 |
 | `linux/systemd/rclone-gdrive.service` | `~/.config/systemd/user/` — `~/gdrive` 에 Google Drive, `gdrive` 리모트가 생기면 켜짐 | Linux |
 | `claude/hud/statusline.sh` | `~/.claude/hud/` + `settings.json` 의 `statusLine` | 전체 |
 | `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` — **`--claude-md` 이거나 personal 프로필일 때만, Windows 는 늘 복사**. 끝에서 `~/.claude/CLAUDE.personal.md` 를 import | 전체 |

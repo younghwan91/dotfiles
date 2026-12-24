@@ -56,7 +56,7 @@ Other links:
 | In Repo | Link Target | OS |
 |---|---|---|
 | `vim/vimrc` | `~/.vimrc` — installs Vundle and plugins on first launch | All |
-| `npm/npmrc` | `~/.npmrc` | All |
+| `npm/npmrc` | `~/.npmrc` — copied when missing, not linked (`npm login` writes its token there) | All |
 | `linux/systemd/rclone-gdrive.service` | `~/.config/systemd/user/` — mounts Google Drive at `~/gdrive` when `gdrive` remote exists | Linux |
 | `claude/hud/statusline.sh` | `~/.claude/hud/` + `statusLine` in `settings.json` | All |
 | `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` — **only with `--claude-md` or the `personal` profile; always copied on Windows**. Imports `~/.claude/CLAUDE.personal.md` at the end | All |

@@ -21,6 +21,7 @@ check note.txt 'hello secretname\n' 1
 check blob.dat 'a\0b secretname \0c' 1          # 바이너리 안도 본다
 check LICENSE 'Copyright (c) secretname\n' 0    # 저작권자 이름은 일부러 공개
 check ip.txt 'host 192.168.1.%d\n' 1         # 조립한다 — 이 파일 자체가 검사에 걸리지 않게
+check ver.txt 'PIN=tool==1.7.12.%d\n' 0       # 네 자리 버전은 IP 가 아니다
 check lo.txt 'host 127.0.0.1\n' 0
 # 주인의 GitHub 링크는 공개 정보 — 링크째 지우고 남은 글자만 본다
 check link.txt '- [tool](https://github.com/secretname/tool): a thing\n' 0
@@ -38,5 +39,5 @@ mv personal "$T/p"; mkdir -p "$T/h/.config/dotfiles"; rm -f leak.txt
 echo personal > "$T/h/.config/dotfiles/profile"
 (unset DOTFILES_PERSONAL; HOME="$T/h" python3 tests/check_no_personal.py >/dev/null 2>&1) && { echo "FAIL no patterns on a personal PC should fail"; fail=1; }
 
-[ $fail -eq 0 ] && echo "test_check_no_personal: 13/13 pass"
+[ $fail -eq 0 ] && echo "test_check_no_personal: 14/14 pass"
 exit $fail

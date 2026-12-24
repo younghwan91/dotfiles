@@ -100,6 +100,7 @@ brew "wget"
 brew "zlib"
 # Shell extension to navigate your filesystem faster
 brew "zoxide"
+brew "universal-ctags"
 # Enable Windows-like alt-tab
 cask "alt-tab"
 # Terminal-based AI coding assistant
@@ -144,9 +145,9 @@ cask "visual-studio-code"
 cask "yt-music"
 mas "GarageBand", id: 682658836
 mas "iMovie", id: 408981434
-mas "Keynote", id: 409183694
-mas "Numbers", id: 409203825
-mas "Pages", id: 409201541
+mas "Keynote", id: 361285480
+mas "Numbers", id: 361304891
+mas "Pages", id: 361309726
 vscode "ahmadawais.shades-of-purple"
 vscode "akamud.vscode-theme-onedark"
 vscode "anthropic.claude-code"
