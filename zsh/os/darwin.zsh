@@ -5,6 +5,12 @@ for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
   [[ -x $b ]] && { eval "$($b shellenv)"; break; }
 done
 
+# Homebrew 의 nvm: ~/.nvm/nvm.sh 는 이 파일을 처음 부를 때 생긴다. 그다음부터는 zshrc 가 불러온다.
+if ! typeset -f nvm >/dev/null && [[ -s ${HOMEBREW_PREFIX:-}/opt/nvm/nvm.sh ]]; then
+  export NVM_DIR="$HOME/.nvm"
+  source "$HOMEBREW_PREFIX/opt/nvm/nvm.sh"
+fi
+
 command -v bat >/dev/null && alias cat='bat'
 
 # Homebrew cask 로 깐 Miniconda 가 있으면

@@ -60,7 +60,8 @@ Plugin 'xuhdev/SingleCompile'                 " 단일 소스 파일 컴파일·
 
 call vundle#end()
 if s:fresh
-  autocmd VimEnter * PluginInstall --sync | source $MYVIMRC
+  " Vundle 의 PluginInstall 은 뒤의 글자를 전부 플러그인 이름으로 읽는다 — 옵션이나 | 를 붙이지 않는다
+  autocmd VimEnter * PluginInstall
 endif
 
 
@@ -118,8 +119,7 @@ set foldcolumn=1                              " 왼쪽에 작은 여백
 
 " --- 메뉴 및 명령 줄 ---
 set wildmenu                                  " 향상된 명령 줄 자동 완성
-let $LANG='en'                                " 일부 환경의 글자 깨짐 방지
-set langmenu=en
+set langmenu=en                               " 메뉴는 영어로 ($LANG 은 건드리지 않는다 — :! 명령까지 바뀐다)
 source $VIMRUNTIME/delmenu.vim
 source $VIMRUNTIME/menu.vim
 

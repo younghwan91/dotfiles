@@ -7,7 +7,7 @@
 #
 # 2026-09-15~16 에 손으로 찾아낸 고장들을 자동으로 잡는다:
 #   - 레포 core.hooksPath 가 옛 경로를 가리켜 신원 검사가 안 돎 (레포를 옮긴 뒤)
-#   - 레포 전용 hooks 폴더(.githooks)에 전역 훅 위임이 빠짐 (pre-push·post-merge)
+#   - 레포 전용 hooks 폴더(.githooks)에 전역 훅 위임이 빠짐 (git/hooks 의 여섯 개)
 #   - .venv 실행 파일 shebang 이 옮기기 전 경로 → mypy/pytest 실행 불가
 #   - graphify-out/ 이 무시되지 않음, 그래프 없음
 #   - 전역 링크(~/.gitconfig, ~/.config/git/hooks·ignore) 끊김, ci-gate 인데 gh 미인증, 상대 PC ssh 불가
@@ -91,8 +91,8 @@ fi
 if command -v graphify >/dev/null 2>&1; then say_ok "graphify 설치됨"; else say_warn "graphify 없음 (uv tool install graphifyy && graphify install --platform claude)"; fi
 if [ -f "$HOME/.claude/skills/graphify/SKILL.md" ]; then say_ok "graphify 스킬 설치됨"; else say_warn "graphify 스킬 없음 (graphify install --platform claude)"; fi
 # 전역 CLAUDE.md 는 dotfiles 를 가리켜야 PC 마다 같은 규칙을 쓴다 — install.sh 의 --claude-md 를 빠뜨려
-# 한 PC 만 옛 파일(graphify 규칙 없음)을 쓴 적이 있다
-if [ -e "$HOME/.claude" ]; then
+# 한 PC 만 옛 파일(graphify 규칙 없음)을 쓴 적이 있다. personal 이 아니면 이 파일을 링크하지 않는 게 기본이라 보지 않는다.
+if [ -e "$HOME/.claude" ] && [ "$profile" = personal ]; then
   if [ "$(readlink "$HOME/.claude/CLAUDE.md" 2>/dev/null)" = "$dotfiles/claude/CLAUDE.md" ]; then say_ok "전역 CLAUDE.md → dotfiles"; else say_bad "$HOME/.claude/CLAUDE.md 가 dotfiles 를 가리키지 않음 — install.sh --claude-md"; fi
 fi
 # graphify install 은 CLAUDE.md 의 '# graphify' 섹션을 통째로 다시 쓴다 — 사용 기준은 별도 최상위 섹션이어야 살아남는다.
@@ -141,7 +141,7 @@ for n, line in enumerate(sys.stdin.read().splitlines(), 1):
 fi
 
 # ── 레포별 ─────────────────────────────────────────────────────────────────
-delegated_hooks="pre-push post-commit post-checkout post-merge"
+delegated_hooks="pre-commit commit-msg pre-push post-commit post-checkout post-merge"
 
 for root in "${roots[@]}"; do
   for d in "$root"/*/; do

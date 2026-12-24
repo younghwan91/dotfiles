@@ -30,6 +30,18 @@ out=$(DOTFILES_PERSONAL="$T/p" "$REPO/bin/repos-doctor" "$T/git" 2>&1)
 grep -A3 "husky" <<<"$out" | grep -q "위임 없음" && { echo "FAIL husky repo warned"; fail=1; }
 grep -A3 "own" <<<"$out" | grep -q "위임 없음" || { echo "FAIL .githooks repo without delegation not reported"; echo "$out" | tail -8; fail=1; }
 
+# 전역 훅 여섯 개 중 하나라도 위임이 없으면 그 이름을 댄다
+for h in "$REPO"/git/hooks/{commit-msg,p*-*}; do h=${h##*/}; [ "$h" = commit-msg ] || echo 'exec ~/.config/git/hooks/x' > "$T/git/own/.githooks/$h"; done
+out=$(DOTFILES_PERSONAL="$T/p" "$REPO/bin/repos-doctor" "$T/git" 2>&1)
+grep -q "위임 없음: commit-msg$" <<<"$out" || { echo "FAIL missing commit-msg delegation not named"; grep "위임" <<<"$out"; fail=1; }
+
+# 전역 CLAUDE.md 링크는 personal 에서만 요구한다
+mkdir -p "$HOME/.claude"
+grep -q "CLAUDE.md 가 dotfiles 를 가리키지 않음" <<<"$(DOTFILES_PERSONAL="$T/p" "$REPO/bin/repos-doctor" "$T/git" 2>&1)" || { echo "FAIL personal: unlinked CLAUDE.md not reported"; fail=1; }
+echo vanilla > "$HOME/.config/dotfiles/profile"
+grep -q "CLAUDE.md 가 dotfiles 를 가리키지 않음" <<<"$("$REPO/bin/repos-doctor" "$T/git" 2>&1)" && { echo "FAIL vanilla: CLAUDE.md link demanded"; fail=1; }
+echo personal > "$HOME/.config/dotfiles/profile"
+
 # 로컬 ~/.ssh/config 에 공통 호스트가 다시 생기면 경고한다
 mkdir -p "$T/p/ssh" "$HOME/.ssh"; printf 'Host box alias\n    HostName box.example\n' > "$T/p/ssh/config"
 printf 'Host mine\n    User me\n' > "$HOME/.ssh/config"
@@ -62,5 +74,5 @@ git init -q "$T/git/oldname"; git -C "$T/git/oldname" remote add origin https://
 out=$(DOTFILES_PERSONAL="$T/p" "$REPO/bin/repos-doctor" "$T/git" 2>&1)
 grep -A3 "oldname" <<<"$out" | grep -q "origin 레포(newname)와 다름" || { echo "FAIL folder/origin name mismatch not reported"; fail=1; }
 
-[ $fail -eq 0 ] && echo "test_repos_doctor: 12/12 pass"
+[ $fail -eq 0 ] && echo "test_repos_doctor: 15/15 pass"
 exit $fail

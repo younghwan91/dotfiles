@@ -129,6 +129,9 @@ for c in systemctl orca-ide orca; do printf '#!/bin/sh\nexit 1\n' > "$HOME/stub/
 if (unset INSTALL_SKIP_SERVICES; export PATH="$HOME/stub:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.file:///nonexistent/.insteadOf GIT_CONFIG_VALUE_0=https://github.com/
     inst --profile personal) && points "$HOME/.config/git/allowed-emails" "$P/git/allowed-emails" && grep -q 'Orca 스킬 설치 실패' "$HOME/out.txt"; then ok; else no optional_services_do_not_abort; fi
 
+# VS Code 확장 목록은 두 곳에 있다(macOS 는 Brewfile, Linux 는 extensions.txt) — 어긋나면 안 된다
+if diff <(sed -n 's/^vscode "\(.*\)"/\1/p' "$REPO/macos/Brewfile" | sort) <(sort "$REPO/macos/vscode/extensions.txt"); then ok; else no vscode_extension_lists_match; fi
+
 # ~/.npmrc 는 복사한다 — 링크면 npm login 의 토큰이 공개 레포 파일에 적힌다. 옛 링크는 실물로, 이미 있는 파일은 그대로
 fresh; ln -s "$REPO/npm/npmrc" "$HOME/.npmrc"; inst --profile vanilla
 if [ ! -L "$HOME/.npmrc" ] && cmp -s "$HOME/.npmrc" "$REPO/npm/npmrc" && echo token >> "$HOME/.npmrc" && inst --profile vanilla && grep -q token "$HOME/.npmrc"; then ok; else no npmrc_copied_not_linked; fi

@@ -50,7 +50,7 @@ gh repo clone <owner>/dotfiles ~/git/dotfiles
 | 구성 | 파일 | 역할 |
 |---|---|---|
 | 가드 훅 | [`claude/hooks/guard.py`](claude/hooks/guard.py) | `PreToolUse` 훅입니다. `--dangerously-skip-permissions`에서도 비밀값 열람(`.env`, SSH 키, 자격 증명), force-push, 되돌릴 수 없는 삭제 등을 막습니다. 막을 때 안전한 대안을 함께 알려 주므로 Claude가 멈추지 않고 우회로를 찾습니다. 테스트: `claude/hooks/test_guard.py` |
-| 상태줄 | [`claude/hud/statusline.sh`](claude/hud/statusline.sh) | Claude Code 상태줄에 CPU·메모리를 표시합니다(`jq` 필요) |
+| 상태줄 | [`claude/hud/statusline.sh`](claude/hud/statusline.sh) | Claude Code 상태줄에 CPU·메모리를 표시합니다(`jq`·`node` 필요) |
 | 스킬 | [`claude/skills/`](claude/skills) | 표준 `SKILL.md` 구조의 스킬입니다(현재 `readme-update`, `repo-cleanup`) |
 
 ```bash
