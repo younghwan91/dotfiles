@@ -31,7 +31,7 @@ echo "📦 시스템 패키지 설치 중..."
 sudo apt update && sudo apt upgrade -y
 sudo apt install -y build-essential curl git wget software-properties-common \
     libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev \
-    ffmpeg libsm6 libxext6 python3-tk zsh dos2unix git-lfs
+    ffmpeg libsm6 libxext6 python3-tk zsh dos2unix git-lfs jq
 
 # 4. Python 관리 (uv)
 echo "🐍 'uv' 로 Python 설정 중..."
@@ -41,6 +41,18 @@ uv python install 3.10 3.11 3.12
 
 # graphify (코드 지식 그래프. 전역 CLAUDE.md 가 쓴다). 스킬은 ~/.claude/skills 에 깔린다.
 uv tool install graphifyy
+
+# nvm 으로 Node LTS (ubuntu.sh 와 같다). Claude Code 상태줄이 jq 와 node 를 쓴다.
+echo "🟩 nvm 으로 Node 설정 중..."
+export NVM_DIR="$HOME/.nvm"
+if [ ! -s "$NVM_DIR/nvm.sh" ]; then
+    nvm_tag=$(curl -fsSL https://api.github.com/repos/nvm-sh/nvm/releases/latest | jq -r .tag_name)
+    curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/$nvm_tag/install.sh" | PROFILE=/dev/null bash
+fi
+# shellcheck source=/dev/null  # nvm 설치가 만드는 파일
+. "$NVM_DIR/nvm.sh"
+nvm install --lts
+nvm alias default 'lts/*'
 
 # 5. Oh My Zsh 및 Powerlevel10k 설정
 echo "🐚 Zsh 와 Powerlevel10k 설정 중..."

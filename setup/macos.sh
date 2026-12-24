@@ -50,7 +50,6 @@ clone() { [ -d "$2" ] || git clone --depth=1 "$1" "$2"; }
 clone https://github.com/romkatv/powerlevel10k.git              "$ZSH_CUSTOM/themes/powerlevel10k"
 clone https://github.com/zsh-users/zsh-autosuggestions.git      "$ZSH_CUSTOM/plugins/zsh-autosuggestions"
 clone https://github.com/zsh-users/zsh-syntax-highlighting.git  "$ZSH_CUSTOM/plugins/zsh-syntax-highlighting"
-brew install --cask font-meslo-lg-nerd-font || true
 
 # 6. Dotfiles — 설정을 링크하고 macos/Brewfile 로 `brew bundle` 실행
 if [ ! -d "$HOME/git/dotfiles" ]; then
@@ -68,6 +67,5 @@ echo "----------------------------------------------------"
 echo "✅ 설정 완료."
 echo "남은 수동 단계:"
 echo "  1. iTerm2 → Settings → General → Settings: ~/git/dotfiles/personal/macos/iterm2.plist 에서 불러오기 (personal 프로필)"
-echo "  2. 터미널 폰트를 'MesloLGS Nerd Font' 로 설정"
-echo "  3. VS Code 확장: xargs -n1 code --install-extension < ~/git/dotfiles/macos/vscode/extensions.txt"
+echo "  2. 터미널 폰트를 'MesloLGS NF' 로 설정"
 echo "그다음: exec zsh"

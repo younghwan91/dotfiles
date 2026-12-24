@@ -11,8 +11,8 @@ function Test-Tool($name) { [bool](Get-Command $name -CommandType Application -E
 if (Test-Tool starship) { Invoke-Expression (& starship init powershell) }
 if (Test-Tool zoxide) { Invoke-Expression (& { (zoxide init powershell | Out-String) }) }
 
-# Built-in aliases (ls, cat, ...) beat functions in command lookup, so drop them before redefining.
-Remove-Item Alias:ls, Alias:cat, Alias:cp, Alias:mv, Alias:rm, Alias:man, Alias:diff, Alias:sleep, Alias:ps, Alias:kill -Force -ErrorAction SilentlyContinue
+# Built-in aliases (ls, cat, gl, ...) beat functions in command lookup, so drop the ones redefined below, and only those.
+Remove-Item Alias:ls, Alias:cat, Alias:cp, Alias:mv, Alias:ps, Alias:kill, Alias:gl -Force -ErrorAction SilentlyContinue
 
 # --- Linux-style commands ---------------------------------------------------------------------------------
 if (Test-Tool eza) {

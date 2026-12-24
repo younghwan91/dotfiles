@@ -67,7 +67,7 @@ Other links:
 | `macos/karabiner.json` | `~/.config/karabiner/` | macOS |
 | `macos/vscode/settings.json` | VS Code user settings | macOS · Linux desktop |
 | `macos/Brewfile` | `brew bundle` — **only with `--brew`** | macOS |
-| `macos/vscode/extensions.txt` | Installed by `setup/ubuntu.sh`; import manually on macOS | macOS · Linux desktop |
+| `macos/vscode/extensions.txt` | Installed by `setup/ubuntu.sh`; macOS gets the same list from the Brewfile | Linux desktop |
 
 ## Secrets
 
