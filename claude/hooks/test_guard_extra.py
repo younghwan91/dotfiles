@@ -2,6 +2,7 @@
 import importlib.util
 import os
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 G = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "guard.py")
@@ -87,6 +88,22 @@ cases = [
     ("DENY", "node -e 'console.log(process.env)'"),
     ("DENY", 'grep KEY .env'),
     ("DENY", 'grep -e KEY .env'),
+    ("DENY", 'grep -e. .env'),
+    ("DENY", 'grep --regexp=. -- --exclude .env'),
+    ("ok", 'grep -r --exclude .env KEY src'),
+    ("ok", 'grep -r --exclude=.env KEY src'),
+    ("DENY", 'grep --exclude --regexp .env -ne.'),
+    ("DENY", 'grep -ie KEY .env'),
+    ("DENY", "egrep -e'KEY' .env"),
+    ("DENY", 'rg -e. .env'),
+    ("DENY", 'grep -v -f/dev/null .env'),
+    ("DENY", 'grep --regex=. .env'),
+    ("DENY", 'grep -e -e .env'),
+    ("DENY", 'grep -- -e .env'),
+    ("DENY", 'grep <.env KEY'),
+    ("DENY", 'grep < .env KEY'),
+    ("ok", 'grep -rne .env src'),
+    ("ok", 'grep -A3 .env README.md'),
     ("DENY", 'grep -A 3 KEY .env'),
     ("DENY", 'grep KEY --exclude=x .env'),
     ("DENY", 'rg . .env'),
@@ -147,5 +164,11 @@ if f"{H}/app-disabled" in rt:
 if f"{H}/app-live" not in rt:
     bad += 1
     print("FAIL active cron line missed")
+# 치환이 많은 큰 스크립트도 훅 제한 시간(10초) 안에 — 예전엔 줄 수의 제곱으로 늘어 2,000줄이 8초를 넘겼다(지금 0.4초)
+t0 = time.time()
+g.check_bash("\n".join(f"v{i}=$(date +%s)" for i in range(3000)), "/tmp")
+if time.time() - t0 > 5:
+    bad += 1
+    print("FAIL large script too slow", round(time.time() - t0, 1), "s")
 print(f"{len(cases) - bad}/{len(cases)} v3-extra pass")
 sys.exit(1 if bad else 0)

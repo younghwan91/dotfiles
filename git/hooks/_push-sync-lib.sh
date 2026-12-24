@@ -88,7 +88,7 @@ push_sync_after() {
       echo "  ▸ $p"
       local try
       for try in $(seq 1 10); do
-        out=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$p" \
+        out=$(ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "$p" \
           'f=$(git config --get sync.pullFlags); NO_COLOR=1 "$HOME/git/dotfiles/bin/pull-all" $f; rc=$?;
            out=$("$HOME/git/dotfiles/bin/cron-install" 2>&1); crc=$?; printf "%s\n" "$out" | sed "s/^/  /";
            [ $rc -eq 0 ] && rc=$crc; exit $rc' 2>&1)

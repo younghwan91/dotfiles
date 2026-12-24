@@ -214,8 +214,9 @@ def split_commands(cmd):
     out = [p for p in out if p]
     # 치환 안의 명령: (앞 맥락, 안쪽 문자열). 큰따옴표 안 $( ) 와 `...` 도 산다(작은따옴표 안만 죽는다).
     inner = []
+    blanked = blank_quotes(cmd)  # 한 번만 — 치환마다 앞부분을 다시 훑으면 큰 스크립트에서 훅 제한 시간(10초)을 넘긴다
     for s0, _end, body in find_substs(cmd):
-        inner.append((blank_quotes(cmd[:s0]).rstrip().rstrip('"'), body))
+        inner.append((blanked[:s0].rstrip().rstrip('"')[-200:], body))  # 쓰는 곳(LOAD_CTX)은 끝만 본다
     return out, inner
 
 
@@ -410,21 +411,57 @@ USE_ONLY_OPTS = {"scp": {"-i"}, "sftp": {"-i"}, "rsync": {"-e", "--rsh"}, "curl"
 USE_ONLY_ANY = {"--env-file", "--exclude", "--exclude-from"}
 
 
+# 값을 다음 칸에서 받는 긴 옵션 — 그 값이 옵션처럼 생겼어도 옵션이 아니다
+GREP_LONG_VALUE = {"--file", "--glob", "--type", "--exclude", "--exclude-from", "--exclude-dir", "--include", "--max-count",
+                   "--context", "--after-context", "--before-context", "--label", "--binary-files", "--devices", "--directories"}
+
+
+def grep_pattern_args(w, h, cmd):
+    """grep·rg 에서 읽는 파일이 아닌 인자 위치(패턴, --exclude 값). -eX·-ie X·--regexp=X 처럼 패턴을 옵션으로 줬으면 첫 인자는 파일이다."""
+    takes = "efABCmgtTMjrEd" if cmd == "rg" else "efABCmdD"  # 값을 받는 짧은 옵션
+    pats, excl, pos, by_opt, end = set(), set(), [], False, False
+    i = h + 1
+    while i < len(w):
+        a = w[i]
+        if re.match(r"\d*(<|>)", a):  # 리다이렉션은 인자가 아니다
+            i += 1 if re.fullmatch(r"\d*[<>]+[&|]?", a) else 0
+        elif end or a == "-" or not a.startswith("-"):
+            pos.append(i)
+        elif a == "--":
+            end = True
+        elif a.startswith("--"):
+            name, eq, _ = a.partition("=")
+            is_e = len(name) > 3 and "--regexp".startswith(name)  # GNU grep 은 줄인 이름도 받는다
+            is_f = name == "--files" or len(name) > 3 and "--file".startswith(name)
+            by_opt = by_opt or is_e or is_f
+            if name in USE_ONLY_ANY:
+                excl.add(i if eq else i + 1)
+            if not eq and (is_e or name in GREP_LONG_VALUE):
+                i += 1
+                if is_e:
+                    pats.add(i)
+        else:
+            j = next((j for j, c in enumerate(a) if j and c in takes), 0)
+            by_opt = by_opt or j > 0 and a[j] in "ef"
+            if j and j == len(a) - 1:
+                i += 1
+                if a[j] == "e":
+                    pats.add(i)
+        i += 1
+    return excl | (pats if by_opt else set(pos[:1]))
+
+
 def not_read(w, h):
     """명령이 내용을 내보내지 않는 인자 위치: grep 의 패턴, 접속 키, --exclude 값, 스크립트에 넘긴 인자."""
     if h >= len(w):
         return set()
     cmd, skip = os.path.basename(w[h]), set()
+    if cmd in ("grep", "egrep", "fgrep", "rg"):
+        return grep_pattern_args(w, h, cmd)
     opts = USE_ONLY_ANY | USE_ONLY_OPTS.get(cmd, set())
     for i in range(h + 1, len(w)):
         if w[i - 1] in opts or w[i].split("=", 1)[0] in opts and "=" in w[i]:
             skip.add(i)
-    if cmd in ("grep", "egrep", "fgrep", "rg"):
-        flagged = [i + 1 for i in range(h + 1, len(w) - 1) if w[i] in ("-e", "--regexp")]
-        takes = {"-f", "--file", "-A", "-B", "-C", "-m", "-g", "--glob", "-t", "--type"}
-        by_opt = any(a.split("=", 1)[0] in ("-f", "--file", "--regexp", "--files") for a in w[h + 1:])
-        pos = [i for i in range(h + 1, len(w)) if not w[i].startswith("-") and w[i - 1] not in takes]
-        skip.update(flagged or ([] if by_opt else pos[:1]))
     if re.match(r"^(python[\d.]*|node)$", cmd):
         first = next((i for i in range(h + 1, len(w)) if not w[i].startswith("-") and i not in skip), len(w))
         if re.search(r"\.(py|[cm]?js|ts)$", w[first] if first < len(w) else ""):

@@ -118,25 +118,34 @@ else link zsh/p10k.zsh ~/.p10k.zsh; fi
 # 링크하기 전에 지금 쓰던 전역 git 신원을 기억한다 — ~/.gitconfig 가 .bak 으로 밀리면 신원도 같이 사라진다.
 # dotfiles gitconfig 는 신원을 ~/.gitconfig.local(또는 personal 프로필)에서 읽는다. 아래 "git 신원" 에서 옮긴다.
 old_git_name='' old_git_email=''
+gitconfig_mark='# dotfiles 의 install.sh 가 만들었다.'
 for f in ~/.gitconfig ~/.gitconfig.bak; do
   if [ ! -f "$f" ] || ours "$f"; then continue; fi
-  [ -n "$old_git_name" ] || old_git_name=$(git config --file "$f" --includes user.name 2>/dev/null || true)
-  [ -n "$old_git_email" ] || old_git_email=$(git config --file "$f" --includes user.email 2>/dev/null || true)
+  # 이 설치가 만든 파일이면 include 를 따라가지 않는다 — personal 신원이 vanilla 로 바꿀 때 딸려 온다
+  inc=--includes; grep -qF "$gitconfig_mark" "$f" && inc=--no-includes
+  [ -n "$old_git_name" ] || old_git_name=$(git config --file "$f" $inc user.name 2>/dev/null || true)
+  [ -n "$old_git_email" ] || old_git_email=$(git config --file "$f" $inc user.email 2>/dev/null || true)
 done
 # ~/.gitconfig 는 링크가 아니라 레포 것을 include 하는 실제 파일이다 — 링크면 `git config --global user.email …` 이
 # 이 공개 레포의 추적 파일에 메일을 적는다.
 include_line="path = $repo/git/gitconfig"
 if [ ! -L ~/.gitconfig ] && grep -qxF "	$include_line" ~/.gitconfig 2>/dev/null; then echo "  ${D}✓ ~/.gitconfig${R}"
+elif [ ! -L ~/.gitconfig ] && grep -qF "$gitconfig_mark" ~/.gitconfig 2>/dev/null; then
+  # 레포를 옮겼다 — 경로만 고친다. git config --global 로 적은 값은 그대로 둔다
+  LINE="	$include_line" awk '!d && /^\tpath = .*\/git\/gitconfig$/ {print ENVIRON["LINE"]; d = 1; next} {print}' ~/.gitconfig > ~/.gitconfig.new \
+    && mv ~/.gitconfig.new ~/.gitconfig
+  echo "  ${G}→${R} ~/.gitconfig (include 경로를 고침)"
 else
   if ours ~/.gitconfig; then rm ~/.gitconfig; elif [ -e ~/.gitconfig ]; then backup ~/.gitconfig; else rm -f ~/.gitconfig; fi
-  printf '# dotfiles 의 install.sh 가 만들었다. 이 PC 만의 설정은 아래에 적거나 git config --global 로.\n[include]\n\t%s\n' "$include_line" > ~/.gitconfig
+  printf '%s 이 PC 만의 설정은 아래에 적거나 git config --global 로.\n[include]\n\t%s\n' "$gitconfig_mark" "$include_line" > ~/.gitconfig
   echo "  ${G}→${R} ~/.gitconfig (include git/gitconfig)"
 fi
 link git/hooks         ~/.config/git/hooks
 link git/ignore        ~/.config/git/ignore
 link vim/vimrc  ~/.vimrc
 # npm login 은 ~/.npmrc 에 토큰을 적는다 — 링크면 이 공개 레포의 추적 파일에 들어간다. 없을 때만 복사하고, 옛 링크는 실물로 바꾼다.
-if [ "$(readlink ~/.npmrc 2>/dev/null)" = "$repo/npm/npmrc" ]; then
+npmrc=$(readlink ~/.npmrc 2>/dev/null || true)  # 옮기기 전 자리의 dotfiles 를 가리켜도 옛 링크다
+if [[ $npmrc == */npm/npmrc ]] && { [ ! -e ~/.npmrc ] || [ -f "${npmrc%/npm/npmrc}/install.sh" ]; }; then
   rm ~/.npmrc; cp "$repo/npm/npmrc" ~/.npmrc; chmod 600 ~/.npmrc; echo "  ${G}→${R} ~/.npmrc (링크 → 복사)"
 elif [ ! -e ~/.npmrc ] && [ ! -L ~/.npmrc ]; then
   cp "$repo/npm/npmrc" ~/.npmrc; chmod 600 ~/.npmrc; echo "  ${G}→${R} ~/.npmrc"

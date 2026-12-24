@@ -23,12 +23,11 @@ while read -r _lref lsha rref rsha; do
   # 검사할 커밋이 0개로 읽혔다
   if [ "$rsha" = "$z" ] || ! git cat-file -e "$rsha^{commit}" 2>/dev/null; then range=("$lsha" --not --remotes); else range=("$rsha..$lsha"); fi
   if [ $check_ids = 1 ]; then
-    while IFS='|' read -r sha ae ce; do
-      [ -z "$sha" ] && continue
-      for e in "$ae" "$ce"; do
-        is_allowed "$e" || die "Identity of commit $sha being pushed is not in the allowlist: $e"
-      done
-    done < <(git log --format='%H|%ae|%ce' "${range[@]}" 2>/dev/null)
+    while read -r e; do   # 메일은 한 번씩만 본다 — 커밋마다 grep 두 번이면 3,000개에 5초
+      is_allowed "$e" && continue
+      sha=$(git log --format='%H|%ae|%ce|' "${range[@]}" 2>/dev/null | awk -F'|' -v e="$e" '($2 == e || $3 == e) && !s {s = $1} END {print s}')
+      die "Identity of commit $sha being pushed is not in the allowlist: $e"
+    done < <(git log --format='%ae%n%ce' "${range[@]}" 2>/dev/null | sort -u)
   fi
   # 커밋 메시지 본문에 막을 도메인이 적힌 경우도 막는다
   if [ -n "$block_re" ]; then

@@ -30,6 +30,13 @@ else
   echo "FAIL cron_install_idempotent"; diff "$T/run2" "$T/run3" | head; cat -A "$T/run3" | head -20; exit 1
 fi
 
+# 겹친 두 실행: 먼저 읽고 늦게 쓰는 쪽이 새 crontab 을 되돌리지 않는다
+# shellcheck disable=SC2016  # 가짜 crontab 안에서 풀린다
+sed 's/-) cat/-) sleep "${SLOW:-0}"; cat/' "$T/bin/crontab" > "$T/bin/c2" && chmod +x "$T/bin/c2" && mv "$T/bin/c2" "$T/bin/crontab"
+echo "5 9 * * * echo older" > "$T/git/other/deploy/crontab.h1"; SLOW=1.5 PATH="$T/bin:$PATH" python3 "$REPO/bin/cron-install" >/dev/null 2>&1 &
+sleep 0.7; echo "5 9 * * * echo newer" > "$T/git/other/deploy/crontab.h1"; PATH="$T/bin:$PATH" python3 "$REPO/bin/cron-install" >/dev/null 2>&1; wait
+if grep -q "echo newer" "$FAKE_CRONTAB"; then echo "test_cron_install: overlap pass"; else echo "FAIL cron_install_overlap_restored_old"; exit 1; fi
+
 # 잘못된 스케줄이 하나라도 있으면 아무것도 설치하지 않고 1 로 끝난다 — 지금 crontab 은 그대로
 before=$(cat "$FAKE_CRONTAB")
 mkdir -p "$T/git/broken/deploy"; echo '61 7 * * * echo bad-minute' > "$T/git/broken/deploy/crontab.h1"

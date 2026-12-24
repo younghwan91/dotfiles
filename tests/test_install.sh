@@ -155,6 +155,15 @@ fresh; mkdir -p "$HOME/src/mydots"; git -C "$REPO" ls-files -z | (cd "$REPO" && 
 if bash "$HOME/src/mydots/install.sh" --profile vanilla > "$HOME/out.txt" 2>&1 && [ "$(env -u DOTFILES zsh -ic 'echo $DOTFILES' 2>/dev/null | tail -1)" -ef "$HOME/src/mydots" ] \
    && doc=$("$HOME/src/mydots/bin/repos-doctor" -v "$HOME/none"; :) && grep -q "✓.*/.gitconfig → dotfiles" <<<"$doc" && ! grep -E 'dotfiles 를|링크다' <<<"$doc"; then ok; else no works_from_another_folder; fi
 
+# 레포를 옮기고 다시 설치해도 git config --global 로 적은 값이 남고, ~/git 이 링크여도 repos-doctor 가 맞다고 한다. 옛 .npmrc 링크도 고친다
+mv "$HOME/src" "$HOME/data"; ln -s data "$HOME/link"; git config --global commit.gpgsign true; rm "$HOME/.npmrc"; ln -s "$HOME/src/mydots/npm/npmrc" "$HOME/.npmrc"
+if bash "$HOME/link/mydots/install.sh" --profile vanilla > "$HOME/out.txt" 2>&1 && [ "$(git config --global commit.gpgsign)" = true ] \
+   && [ -n "$(git config --global --includes alias.tree)" ] && [ -f "$HOME/.npmrc" ] && [ ! -L "$HOME/.npmrc" ] \
+   && doc=$("$HOME/link/mydots/bin/repos-doctor" -v "$HOME/none"; :) && [ "$(grep -c '✓.*→ dotfiles' <<<"$doc")" = 3 ]; then ok; else no moved_clone; fi
+# personal → vanilla: personal 의 신원이 ~/.gitconfig.local 로 넘어오지 않는다
+fresh; inst --profile personal && inst --profile vanilla
+if [ -z "$(git config --global --includes user.email)" ]; then ok; else no personal_identity_left_after_vanilla; fi
+
 # --shell: Oh My Zsh·p10k·플러그인을 clone 하고(설치 스크립트는 안 돌려 링크한 zshrc 가 그대로), 다시 돌려도 안전
 G=$(mktemp -d); tmps+=("$G")
 for r in ohmyzsh/ohmyzsh romkatv/powerlevel10k zsh-users/zsh-autosuggestions zsh-users/zsh-syntax-highlighting; do
