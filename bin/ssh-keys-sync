@@ -22,19 +22,28 @@ target=${SSH_KEYS_TARGET:-$HOME/.ssh/authorized_keys}
 gh_keys=$(curl -fsS --max-time 20 "$url") || { echo "ssh-keys-sync: $url 를 못 받음 — 그대로 둔다" >&2; exit 1; }
 gh_keys=$(grep -E '^(ssh-|ecdsa-|sk-)' <<<"$gh_keys" || true)
 [ -n "$gh_keys" ] || { echo "ssh-keys-sync: GitHub 키가 0개 — 잠길 수 있어 그대로 둔다" >&2; exit 1; }
-extra=""; [ -f "$personal/ssh/authorized_keys" ] && extra=$(grep -E '^(ssh-|ecdsa-|sk-)' "$personal/ssh/authorized_keys" || true)
+# 내 PC(personal 프로필)인데 personal 레포가 없으면 거기 적힌 키를 모른다 — 그대로 맞추면 그 키들이 지워진다
+if [ "$(cat "$HOME/.config/dotfiles/profile" 2>/dev/null)" = personal ] && [ ! -d "$personal" ]; then
+  echo "ssh-keys-sync: personal 레포가 없다 ($personal) — 그대로 둔다" >&2; exit 1
+fi
+extra=""; [ -f "$personal/ssh/authorized_keys" ] && extra=$(grep -vE '^[[:space:]]*(#|$)' "$personal/ssh/authorized_keys" || true)
+
+# 키 본문(blob)으로 비교한다 — `from="…" ssh-ed25519 AAAA…` 처럼 옵션이 앞에 붙은 줄은 첫 두 칸이 키가 아니다.
+# 예전엔 그런 줄을 목록에서 빠뜨려 그 키로는 들어갈 수 없게 됐다.
+# shellcheck disable=SC2016  # $i 는 awk 변수
+blob='function blob(  i) { for (i = 1; i < NF; i++) if ($i ~ /^(ssh-|ecdsa-|sk-)/ && $(i+1) ~ /^AAAA/) return $i " " $(i+1); return $0 }'
 
 want=$({
   echo "# ssh-keys-sync 가 관리한다 — 손으로 고치지 말 것. GitHub($owner) 키 + personal/ssh/authorized_keys"
   printf '%s\n' "$gh_keys" | sed "s|\$| $owner@github|"
-  [ -n "$extra" ] && printf '%s\n' "$extra"
-} | awk '!seen[$1" "$2]++')
+  if [ -n "$extra" ]; then printf '%s\n' "$extra"; fi
+} | awk "$blob"' !seen[blob()]++')
 
 have=$(cat "$target" 2>/dev/null || true)
 if [ "$want" = "$have" ]; then echo "ssh-keys-sync: 이미 같다 ($(grep -vc '^#' <<<"$want")개)"; exit 0; fi
 if [ $check = 1 ]; then
   echo "ssh-keys-sync: $target 가 목록과 다르다"
-  diff <(grep -v '^#' <<<"$have" | awk '{print $1, $2}' | sort) <(grep -v '^#' <<<"$want" | awk '{print $1, $2}' | sort) | grep '^[<>]' | sed 's/^</  - 지울 키:/; s/^>/  + 더할 키:/' | cut -c1-60 || true
+  diff <(grep -v '^#' <<<"$have" | awk "$blob"' {print blob()}' | sort) <(grep -v '^#' <<<"$want" | awk "$blob"' {print blob()}' | sort) | grep '^[<>]' | sed 's/^</  - 지울 키:/; s/^>/  + 더할 키:/' | cut -c1-60 || true
   exit 1
 fi
 mkdir -p "$(dirname "$target")"; chmod 700 "$(dirname "$target")"

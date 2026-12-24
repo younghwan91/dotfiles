@@ -52,8 +52,13 @@ def is_linked_worktree(path: Path) -> bool:
 
 
 def read_crontab() -> str:
-    r = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
-    return r.stdout if r.returncode == 0 else ""  # "no crontab for user" → 빈 값
+    r = subprocess.run(["crontab", "-l"], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
+    if r.returncode == 0:
+        return r.stdout
+    if "no crontab" in r.stderr.lower():
+        return ""
+    # 다른 실패를 빈 crontab 으로 읽으면 손으로 적은 줄과 옛 블록을 모두 지우고 빈 백업을 남긴다
+    raise SystemExit(f"⛔ cron-install: crontab -l 실패, 아무것도 바꾸지 않음: {r.stderr.strip()}")
 
 
 def split_blocks(text: str) -> tuple[list[str], dict[str, list[str]]]:
@@ -84,27 +89,78 @@ DAYS = "sun|mon|tue|wed|thu|fri|sat"
 RANGES = {0: (0, 59), 1: (0, 23), 2: (1, 31), 3: (1, 12), 4: (0, 7)}  # 분 시 일 월 요일(0·7 = 일)
 
 
+INTERPRETERS = re.compile(r"^(bash|sh|zsh|dash|python[\d.]*|node|perl|ruby)$")
+WRAPPERS = {"env", "nice", "ionice", "timeout", "nohup", "setsid", "exec", "time", "chronic", "sudo", "flock"}
+DIR_FLAGS = {"-C", "--directory", "--project", "--chdir", "--cwd"}
+SEPARATORS = re.compile(r"[;&|()]+")
+
+
+def split_simple(cmd: str) -> list[list[str]]:
+    """명령을 ; & | 로 나눈 단어 목록들. 따옴표를 못 닫으면 빈 목록."""
+    lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|()<>")
+    lex.whitespace_split = True
+    out: list[list[str]] = [[]]
+    try:
+        for t in lex:
+            if SEPARATORS.fullmatch(t):
+                out.append([])
+            else:
+                out[-1].append(t)
+    except ValueError:
+        return []
+    return out
+
+
+def needed_paths(cmd: str):
+    """이 명령이 돌려면 이미 있어야 하는 경로: 실행 파일, cd 할 폴더, 인터프리터가 읽을 스크립트.
+    다른 인자(출력 파일, flock 잠금 파일 등)는 실행이 만들 수 있어 보지 않는다 — 없는 잠금 파일 때문에
+    멀쩡한 작업을 --drop-dead 가 지웠다."""
+    for w in split_simple(cmd):
+        i = 0
+        while i < len(w):
+            if re.match(r"^[A-Za-z_]\w*=", w[i]):
+                i += 1
+                continue
+            name = os.path.basename(w[i])
+            if name not in WRAPPERS:
+                break
+            yield w[i]
+            i += 1
+            while i < len(w) and re.match(r"^(-.*|\d+(\.\d+)?[smhd]?)$", w[i]):
+                i += 1
+            if name == "flock":
+                i += 1  # 잠금 파일
+                if i + 1 < len(w) and w[i] in ("-c", "--command"):
+                    yield from needed_paths(w[i + 1])
+                    i = len(w)
+        if i >= len(w):
+            continue
+        head, args = os.path.basename(w[i]), w[i + 1:]
+        yield w[i]
+        if head == "cd":
+            yield from args[:1]
+        elif INTERPRETERS.match(head):
+            for k, a in enumerate(args):
+                if re.fullmatch(r"-[a-zA-Z]*c", a):
+                    if head in ("bash", "sh", "zsh", "dash"):
+                        yield from needed_paths(" ".join(args[k + 1:k + 2]))
+                    break
+                if a in ("-m", "-e"):
+                    break
+                if not a.startswith("-"):
+                    yield a
+                    break
+        yield from (b for a, b in zip(args, args[1:], strict=False) if a in DIR_FLAGS)
+
+
 def dead_paths(cmd_line: str):
-    """명령이 cd 하거나 실행하는 절대 경로 중 없는 것들. 출력 파일(>, >>)·mkdir 인자·VAR= 값은 실행이 만들므로 뺀다.
-    repos-doctor 의 crontab 점검도 이 함수를 쓴다."""
+    """needed_paths 중 없는 절대 경로. repos-doctor 의 crontab 점검도 이 함수를 쓴다."""
     parts = cmd_line.split(None, 5)
     cmd = parts[5] if len(parts) == 6 and not parts[0].startswith("@") else cmd_line.split(None, 1)[-1]
-    try:
-        toks = shlex.split(cmd, comments=True)
-    except ValueError:
-        return
-    skip = False
-    for i, t in enumerate(toks):
-        if skip:
-            skip = False
-            continue
-        if t in (">", ">>", "2>", "2>>", "&>", "<"):
-            skip = True
-            continue
-        if t.startswith(("/", "~/")) and (i == 0 or toks[i - 1] not in ("mkdir", "-p", "touch")):
-            p = os.path.expanduser(re.split(r"[;&|\s]", t)[0])
-            if p and not os.path.exists(p):
-                yield p
+    for t in needed_paths(cmd):
+        p = os.path.expanduser(t)
+        if t.startswith(("/", "~/")) and not re.search(r"[$`*?]", t) and not os.path.exists(p):
+            yield p
 
 
 def drop_dead(free: list[str]) -> tuple[list[str], list[str]]:

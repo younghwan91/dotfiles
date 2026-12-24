@@ -49,21 +49,29 @@ if ($ghKeys.Count -eq 0) {
     Write-Warning "authorized keys: no keys from github.com/$owner.keys - left unchanged"
 } else {
     $extraFile = Join-Path $repo 'personal\ssh\authorized_keys'
-    $extra = if (Test-Path $extraFile) { Get-Content $extraFile | Where-Object { $_ -match '^(ssh-|ecdsa-|sk-)' } } else { @() }
+    $extra = if (Test-Path $extraFile) { Get-Content $extraFile | Where-Object { $_ -notmatch '^\s*(#|$)' } } else { @() }
+    # Compare by key body: a line may start with options (from="..." ssh-ed25519 AAAA...).
+    function Get-KeyId($line) { if ($line -match '(?:^|\s)((?:ssh-|ecdsa-|sk-)\S+\s+AAAA\S+)') { $Matches[1] -replace '\s+', ' ' } else { "$line" } }
     $seen = @{}
     $lines = @("# ssh-keys-sync (install.ps1) manages this file - GitHub($owner) keys + personal/ssh/authorized_keys")
     foreach ($k in @($ghKeys | ForEach-Object { "$($_.Trim()) $owner@github" }) + @($extra)) {
-        $id = ($k -split ' ')[0..1] -join ' '
+        $id = Get-KeyId $k
         if (-not $seen[$id]) { $seen[$id] = $true; $lines += $k }
     }
     $isAdmin = (whoami /groups) -match 'S-1-5-32-544'
     $akFile = if ($isAdmin) { 'C:\ProgramData\ssh\administrators_authorized_keys' } else { Join-Path $HOME '.ssh\authorized_keys' }
     $want = ($lines -join "`n") + "`n"
     $have = if (Test-Path $akFile) { [IO.File]::ReadAllText($akFile) -replace '\r\n', "`n" } else { '' }
-    if ($want -ne $have) {
-        if (Test-Path $akFile) { Copy-Item $akFile "$akFile.bak-dotfiles" -Force }
-        [IO.File]::WriteAllText($akFile, $want)   # keeps the file's ACL
-        Write-Host "updated: $akFile ($($lines.Count - 1) keys; previous copy in .bak-dotfiles)"
+    # Without the personal repo its keys are unknown, so a key that is only here may be one of them.
+    $dropped = @($have -split "`n" | Where-Object { $_ -notmatch '^\s*(#|$)' -and -not $seen[(Get-KeyId $_)] })
+    if (-not (Test-Path (Join-Path $repo 'personal')) -and $dropped.Count -gt 0) {
+        Write-Warning "authorized keys: no personal repo, and $($dropped.Count) key(s) in $akFile are not on GitHub - left unchanged"
+    } elseif ($want -ne $have) {
+        try {
+            if (Test-Path $akFile) { Copy-Item $akFile "$akFile.bak-dotfiles" -Force -ErrorAction Stop }
+            [IO.File]::WriteAllText($akFile, $want)   # keeps the file's ACL
+            Write-Host "updated: $akFile ($($lines.Count - 1) keys; previous copy in .bak-dotfiles)"
+        } catch { Write-Warning "authorized keys: could not write $akFile - $_" }
     }
 }
 
@@ -144,39 +152,45 @@ if ($pwshHome) {
 }
 $wt = Join-Path $env:LOCALAPPDATA 'Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json'
 if (Test-Path $wt) {
-    $look = Get-Content (Join-Path $PSScriptRoot 'terminal\shades-of-purple.json') -Raw | ConvertFrom-Json
-    $s = Get-Content $wt -Raw | ConvertFrom-Json
-    $s.schemes = @(@($s.schemes) | Where-Object { $_.name -ne $look.scheme.name }) + $look.scheme
-    $def = $s.profiles.defaults
-    $def | Add-Member -NotePropertyName colorScheme -NotePropertyValue $look.scheme.name -Force
-    $def | Add-Member -NotePropertyName font -NotePropertyValue $look.font -Force
-    $pwshExe = (Get-Command pwsh -ErrorAction SilentlyContinue).Source
-    foreach ($p in $s.profiles.list | Where-Object { $_.name -eq 'PowerShell 7' }) { $p.PSObject.Properties.Remove('commandline') }
-    $pw7 = $s.profiles.list | Where-Object { $_.name -eq 'PowerShell 7' } | Select-Object -First 1
-    if ($pw7 -and $pwshExe) { $s.defaultProfile = $pw7.guid }
-    # One shell in the menu: PowerShell 7 (+ WSL distros). cmd and Windows PowerShell 5.1 stay installed, just hidden.
-    foreach ($p in $s.profiles.list) { $p | Add-Member -NotePropertyName hidden -NotePropertyValue (-not ($p.name -eq 'PowerShell 7' -or $p.name -like 'Ubuntu*')) -Force }
-    $json = $s | ConvertTo-Json -Depth 20
-    if ($json -ne (Get-Content $wt -Raw).TrimEnd()) {
-        Copy-Item $wt "$wt.bak-dotfiles" -Force
-        [IO.File]::WriteAllText($wt, $json)
-        Write-Host "updated: Windows Terminal settings (previous copy in settings.json.bak-dotfiles)"
-    }
+    # A file that does not parse must stay as it is: without the catch, $null would be written over it.
+    try {
+        $look = Get-Content (Join-Path $PSScriptRoot 'terminal\shades-of-purple.json') -Raw | ConvertFrom-Json
+        $s = Get-Content $wt -Raw | ConvertFrom-Json
+        $s.schemes = @(@($s.schemes) | Where-Object { $_.name -ne $look.scheme.name }) + $look.scheme
+        $def = $s.profiles.defaults
+        $def | Add-Member -NotePropertyName colorScheme -NotePropertyValue $look.scheme.name -Force
+        $def | Add-Member -NotePropertyName font -NotePropertyValue $look.font -Force
+        $pwshExe = (Get-Command pwsh -ErrorAction SilentlyContinue).Source
+        foreach ($p in $s.profiles.list | Where-Object { $_.name -eq 'PowerShell 7' }) { $p.PSObject.Properties.Remove('commandline') }
+        $pw7 = $s.profiles.list | Where-Object { $_.name -eq 'PowerShell 7' } | Select-Object -First 1
+        if ($pw7 -and $pwshExe) { $s.defaultProfile = $pw7.guid }
+        # One shell in the menu: PowerShell 7 (+ WSL distros). cmd and Windows PowerShell 5.1 stay installed, just hidden.
+        foreach ($p in $s.profiles.list) { $p | Add-Member -NotePropertyName hidden -NotePropertyValue (-not ($p.name -eq 'PowerShell 7' -or $p.name -like 'Ubuntu*')) -Force }
+        $json = $s | ConvertTo-Json -Depth 20
+        if ($json -ne (Get-Content $wt -Raw).TrimEnd()) {
+            Copy-Item $wt "$wt.bak-dotfiles" -Force
+            [IO.File]::WriteAllText($wt, $json)
+            Write-Host "updated: Windows Terminal settings (previous copy in settings.json.bak-dotfiles)"
+        }
+    } catch { Write-Warning "Windows Terminal settings: not changed - $_" }
 }
 
 # Orca: the same theme as a custom terminal theme. Orca rewrites its settings on exit, so only touch the file
 # while Orca is closed; the daily run picks it up later otherwise.
 $orcaData = Join-Path $env:APPDATA 'orca\orca-data.json'
 if ((Test-Path $orcaData) -and -not (Get-Process -Name orca -ErrorAction SilentlyContinue)) {
-    $theme = Get-Content (Join-Path $PSScriptRoot 'orca\shades-of-purple.json') -Raw | ConvertFrom-Json
-    $o = Get-Content $orcaData -Raw | ConvertFrom-Json
-    $o.settings.terminalCustomThemes = @(@($o.settings.terminalCustomThemes) | Where-Object { $_.id -ne $theme.id }) + $theme
-    $o.settings.terminalThemeDark = "custom:$($theme.id)"
-    $o.settings.terminalFontFamily = 'JetBrainsMono NFM'
-    $oj = $o | ConvertTo-Json -Depth 100
-    if ($oj -ne (Get-Content $orcaData -Raw).TrimEnd()) {
-        Copy-Item $orcaData "$orcaData.bak-dotfiles" -Force
-        [IO.File]::WriteAllText($orcaData, $oj)
-        Write-Host "updated: Orca terminal theme"
-    }
+    # A file that does not parse must stay as it is: without the catch, $null would be written over it.
+    try {
+        $theme = Get-Content (Join-Path $PSScriptRoot 'orca\shades-of-purple.json') -Raw | ConvertFrom-Json
+        $o = Get-Content $orcaData -Raw | ConvertFrom-Json
+        $o.settings.terminalCustomThemes = @(@($o.settings.terminalCustomThemes) | Where-Object { $_.id -ne $theme.id }) + $theme
+        $o.settings.terminalThemeDark = "custom:$($theme.id)"
+        $o.settings.terminalFontFamily = 'JetBrainsMono NFM'
+        $oj = $o | ConvertTo-Json -Depth 100
+        if ($oj -ne (Get-Content $orcaData -Raw).TrimEnd()) {
+            Copy-Item $orcaData "$orcaData.bak-dotfiles" -Force
+            [IO.File]::WriteAllText($orcaData, $oj)
+            Write-Host "updated: Orca terminal theme"
+        }
+    } catch { Write-Warning "Orca settings: not changed - $_" }
 }

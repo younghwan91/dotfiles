@@ -56,3 +56,34 @@ if grep -qE 'collect.sh|about the dead job|second comment|renamed' "$FAKE_CRONTA
   echo "FAIL cron_install_drop_dead"; sed 's/^/    /' "$T/out.txt" "$FAKE_CRONTAB" | head -30; exit 1
 fi
 echo "test_cron_install: drop-dead pass"
+
+# 실행이 스스로 만드는 파일(flock 잠금 파일, 출력 인자)이나 따옴표로 묶은 공백 경로 때문에 산 작업을 지우지 않는다
+mkdir -p "$T/My Jobs"; : > "$T/My Jobs/run.sh"
+python3 -I - "$REPO/bin/cron-install" "$T" <<'PY' || exit 1
+import importlib.machinery, importlib.util, sys
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("cron_install", sys.argv[1])
+cron = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+loader.exec_module(cron)
+T = sys.argv[2]
+alive = [f"flock -n {T}/x.lock /bin/true", f'/bin/bash "{T}/My Jobs/run.sh"', f"/bin/true -o {T}/new.sql", f"cd {T}/alive && ./run.sh > {T}/no/x.log",
+         f"bash -lc 'cd {T}/alive; {T}/alive/run.sh {T}/out'", f"timeout 60 nice -n 10 {T}/alive/run.sh", "echo 'unclosed", f"flock {T}/l -c '{T}/alive/run.sh'"]
+dead = [f"{T}/gone.sh", f"flock -n {T}/x.lock {T}/gone.sh", f"cd {T}/gone&& ls", f"bash -lc 'cd {T}/gone && ls'", f"python3 -u {T}/gone.py x",
+        f"X=1 timeout -k 5 60 {T}/gone.sh", f"uv run --project {T}/gone x", f"true; {T}/gone.sh", f"flock {T}/l -c '{T}/gone.sh'", f"make -C {T}/gone all"]
+bad = [c for c in alive if list(cron.dead_paths("0 1 * * * " + c))] + [c for c in dead if not list(cron.dead_paths("@daily " + c))]
+if bad:
+    sys.exit("FAIL dead_paths: " + repr(bad))
+print("test_cron_install: dead_paths pass")
+PY
+
+# crontab -l 이 "없음" 이 아닌 이유로 실패하면 덮어쓰지 않는다
+# shellcheck disable=SC2016  # $1·$FAKE_CRONTAB 은 가짜 crontab 안에서 풀린다
+printf '#!/bin/sh\n[ "$1" = -l ] && { echo "Temporary failure" >&2; exit 1; }\ncat > "$FAKE_CRONTAB"\n' > "$T/bin/crontab"
+before=$(cat "$FAKE_CRONTAB")
+if PATH="$T/bin:$PATH" python3 "$REPO/bin/cron-install" > "$T/out.txt" 2>&1 || [ "$before" != "$(cat "$FAKE_CRONTAB")" ]; then
+  echo "FAIL cron_install_unreadable_crontab"; exit 1
+fi
+sed -i 's/Temporary failure/no crontab for me/' "$T/bin/crontab"; : > "$FAKE_CRONTAB"
+PATH="$T/bin:$PATH" python3 "$REPO/bin/cron-install" > "$T/out.txt" 2>&1
+if ! grep -q 'managed: dotfiles' "$FAKE_CRONTAB"; then echo "FAIL cron_install_first_crontab"; exit 1; fi
+echo "test_cron_install: unreadable crontab pass"

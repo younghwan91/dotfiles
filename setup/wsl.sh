@@ -45,7 +45,8 @@ uv tool install graphifyy
 # 5. Oh My Zsh 및 Powerlevel10k 설정
 echo "🐚 Zsh 와 Powerlevel10k 설정 중..."
 if [ ! -d "$HOME/.oh-my-zsh" ]; then
-    sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
+    omz=$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)  # 받기에 실패하면 여기서 멈춘다(sh -c "" 는 성공한다)
+    sh -c "$omz" "" --unattended
 fi
 
 ZSH_CUSTOM="$HOME/.oh-my-zsh/custom"

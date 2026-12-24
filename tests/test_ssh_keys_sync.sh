@@ -25,5 +25,21 @@ run "file://$T/gh.keys" --check || no "check should pass after sync"
 run "file://$T/missing.keys" && no "unreachable should fail"
 [ "$before" = "$(cat "$T/ak")" ] || no "unreachable changed the file"
 
-[ $fail -eq 0 ] && echo "test_ssh_keys_sync: 9/9 pass"
+# 옵션이 앞에 붙은 personal 키도 남기고, 같은 키는 한 번만
+{ echo; echo 'from="*.lan,box",no-pty ssh-ed25519 AAAAopt me@vpn'; k gh1; } > "$T/p/ssh/authorized_keys"
+run "file://$T/gh.keys" || no "sync with key options failed"
+grep -qxF 'from="*.lan,box",no-pty ssh-ed25519 AAAAopt me@vpn' "$T/ak" || no "key with options dropped"
+[ "$(grep -c AAAAgh1 "$T/ak")" = 1 ] || no "duplicate key kept"
+
+# personal 키 파일이 없어도 GitHub 키로 맞춘다 (전엔 메시지 없이 1 로 끝났다)
+rm "$T/p/ssh/authorized_keys"
+run "file://$T/gh.keys" || no "sync without personal keys failed"
+[ "$(grep -vc '^#' "$T/ak")" = 2 ] || no "wrong keys without personal file"
+
+# 내 PC 인데 personal 레포가 통째로 없으면 건드리지 않는다
+before=$(cat "$T/ak"); k gh3 >> "$T/gh.keys"; mkdir -p "$T/home/.config/dotfiles"; echo personal > "$T/home/.config/dotfiles/profile"
+HOME="$T/home" DOTFILES_PERSONAL="$T/none" run "file://$T/gh.keys" && no "missing personal repo should fail"
+[ "$before" = "$(cat "$T/ak")" ] || no "missing personal repo changed the file"
+
+[ $fail -eq 0 ] && echo "test_ssh_keys_sync: 16/16 pass"
 exit $fail

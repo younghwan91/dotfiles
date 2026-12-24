@@ -183,5 +183,15 @@ sys.exit(1)
 PY2
 then ok; else no lsof_failure_is_not_idle; fi
 
+# fetch 가 prune 만 하고 실패해도, 서버에서 지워진 브랜치의 마지막 사본은 백업으로 남는다
+git init -q --bare "$T/o2.git"; git clone -q "$T/o2.git" "$T/r2" 2>/dev/null; cd "$T/r2" || exit 1
+c a 1; git push -q origin HEAD:main; git switch -qc gone; c g 1; lost=$(git rev-parse HEAD); git push -q origin gone
+git switch -q main 2>/dev/null || git switch -qc main HEAD~1; git branch -qD gone
+git -C "$T/o2.git" update-ref -d refs/heads/gone; git -C "$T/o2.git" update-ref refs/heads/other main
+touch .git/refs/remotes/origin/other.lock
+out=$(PATH="$T/bin" python3 "$S" 2>&1); has failed_fetch_reported "skipped: "
+if git rev-parse -q --verify refs/remotes/origin/gone >/dev/null; then no failed_fetch_did_not_prune
+elif [ -n "$(git for-each-ref --contains "$lost")" ]; then ok; else no failed_fetch_keeps_backup; fi
+
 echo "test_repo_cleanup: $pass/$((pass + fail)) pass"
 [ "$fail" -eq 0 ]

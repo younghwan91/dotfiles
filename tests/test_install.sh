@@ -112,10 +112,16 @@ if DOTFILES_GIT_NAME=E DOTFILES_GIT_EMAIL=env@example.com inst --profile vanilla
 fresh
 if inst --profile vanilla && grep -q -- '--git-email' "$HOME/out.txt"; then ok; else no no_identity_hint_names_flags; fi
 
+# 선택 서비스(systemd 사용자 버스, Orca 스킬)가 실패해도 설치는 끝까지 간다 — 중간에 멈추면 personal 링크와 신원이 빠진다
+fresh; mkdir -p "$HOME/stub"
+for c in systemctl orca-ide orca; do printf '#!/bin/sh\nexit 1\n' > "$HOME/stub/$c"; chmod +x "$HOME/stub/$c"; done
+if (unset INSTALL_SKIP_SERVICES; export PATH="$HOME/stub:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.file:///nonexistent/.insteadOf GIT_CONFIG_VALUE_0=https://github.com/
+    inst --profile personal) && points "$HOME/.config/git/allowed-emails" "$P/git/allowed-emails" && grep -q 'Orca 스킬 설치 실패' "$HOME/out.txt"; then ok; else no optional_services_do_not_abort; fi
+
 # --shell: Oh My Zsh·p10k·플러그인을 clone 하고(설치 스크립트는 안 돌려 링크한 zshrc 가 그대로), 다시 돌려도 안전
 G=$(mktemp -d); tmps+=("$G")
 for r in ohmyzsh/ohmyzsh romkatv/powerlevel10k zsh-users/zsh-autosuggestions zsh-users/zsh-syntax-highlighting; do
-  mkdir -p "$G/$r" && git -C "$G/$r" init -q && echo x > "$G/$r/f" && git -C "$G/$r" add f \
+  mkdir -p "$G/$r" && git -C "$G/$r" init -q && echo x > "$G/$r/f" && cp "$G/$r/f" "$G/$r/oh-my-zsh.sh" && git -C "$G/$r" add . \
     && git -C "$G/$r" -c user.name=t -c user.email=t@example.com commit -qm init
 done
 fresh
@@ -123,6 +129,13 @@ if DOTFILES_SHELL_GIT_BASE="file://$G" inst --profile vanilla --shell && [ -f "$
    && [ -f "$HOME/.oh-my-zsh/custom/themes/powerlevel10k/f" ] && [ -f "$HOME/.oh-my-zsh/custom/plugins/zsh-autosuggestions/f" ] \
    && [ -f "$HOME/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting/f" ] && points "$HOME/.zshrc" "$REPO/zsh/zshrc" \
    && DOTFILES_SHELL_GIT_BASE="file://$G" inst --profile vanilla --shell; then ok; else no shell_installs_omz_p10k; fi
+# Oh My Zsh 받기가 실패했으면 다시 돌렸을 때 제대로 깐다
+fresh; mkdir -p "$HOME/.oh-my-zsh/custom/themes"
+DOTFILES_SHELL_GIT_BASE="file:///nonexistent" inst --profile vanilla --shell
+if [ ! -e "$HOME/.oh-my-zsh" ] && DOTFILES_SHELL_GIT_BASE="file://$G" inst --profile vanilla --shell && [ -f "$HOME/.oh-my-zsh/oh-my-zsh.sh" ]; then ok; else no shell_recovers_after_failed_clone; fi
+# 깨진 settings.json 은 그대로 두고 설치는 끝까지 간다
+fresh; mkdir -p "$HOME/.claude"; echo '{"a": ' > "$HOME/.claude/settings.json"
+if inst --profile personal && [ "$(cat "$HOME/.claude/settings.json")" = '{"a": ' ] && points "$HOME/.config/git/allowed-emails" "$P/git/allowed-emails"; then ok; else no broken_settings_json_kept; fi
 fresh
 if inst --profile vanilla && [ ! -d "$HOME/.oh-my-zsh" ] && grep -q -- '--shell' "$HOME/out.txt"; then ok; else no shell_opt_in_with_hint; fi
 
