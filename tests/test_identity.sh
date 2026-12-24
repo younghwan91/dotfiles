@@ -10,7 +10,7 @@ trap 'rm -rf "${tmps[@]}"' EXIT
 setup() {  # 새 HOME + 레포 + 원격
   export HOME; HOME=$(mktemp -d); tmps+=("$HOME")
   mkdir -p "$HOME/.config/git" "$HOME/.config/dotfiles"
-  git init -q --bare "$HOME/remote.git"
+  git init -q --bare -b main "$HOME/remote.git"
   git init -q -b main "$HOME/r"
   git -C "$HOME/r" config core.hooksPath "$HOOKS"
   git -C "$HOME/r" remote add origin "$HOME/remote.git"
@@ -45,7 +45,22 @@ t_dangling_allowlist_link() { setup; ln -s "$HOME/moved-away" "$HOME/.config/git
 t_comment_only_blocked_file_push() { setup; printf '# only a comment\n\n' > "$HOME/.config/git/blocked-domains"
   commit a@b.c "x" >/dev/null; out=$(push); check comment_only_blocked_file_push ok $? "$out"; }
 
-for t in dangling_allowlist_link comment_only_blocked_file_push vanilla_no_files personal_no_allowlist personal_disallowed personal_allowed existing_link_no_profile blocked_domain_push no_blocked_file_push; do
+# stdin 을 읽는 레포 훅(git-lfs)이 있어도 검사가 돌고, 그 훅도 ref 목록을 받는다
+t_local_hook_reads_stdin() { setup; commit a@b.c >/dev/null; echo x@y.z > "$HOME/.config/git/allowed-emails"
+  printf '#!/bin/sh\ncat > "%s/refs"\n' "$HOME" > "$HOME/r/.git/hooks/pre-push"; chmod +x "$HOME/r/.git/hooks/pre-push"
+  out=$(push); check local_hook_reads_stdin fail $? "$out" "not in the allowlist"
+  check local_hook_gets_refs ok "$(grep -q refs/heads/main "$HOME/refs"; echo $?)" "$(cat "$HOME/refs")"; }
+# 원격 끝을 fetch 하지 않은 채 강제 푸시해도 검사할 커밋을 0개로 읽지 않는다
+t_force_push_unfetched() { setup; commit a@b.c >/dev/null; push >/dev/null
+  git clone -q "$HOME/remote.git" "$HOME/other"; git -C "$HOME/other" -c user.name=t -c user.email=o@o.o commit -q --allow-empty -m other
+  git -C "$HOME/other" push -q origin HEAD:main; commit bad@b.c >/dev/null; echo x@y.z > "$HOME/.config/git/allowed-emails"
+  out=$(git -C "$HOME/r" push -q --force origin main 2>&1); check force_push_unfetched fail $? "$out" "bad@b.c"; }
+# uvx 가 없는 PC 에서도 커밋된다(건너뛴 것은 알린다)
+t_no_uvx() { setup; echo 'repos: []' > "$HOME/r/.pre-commit-config.yaml"; mkdir "$HOME/nouv"
+  for b in bash git sed grep cat dirname python3 env; do ln -s "$(command -v $b)" "$HOME/nouv/$b"; done
+  out=$(unset SKIP_CI_LOCAL; PATH="$HOME/nouv" commit a@b.c); check no_uvx ok $? "$out" "uvx not found"; }
+
+for t in local_hook_reads_stdin force_push_unfetched no_uvx dangling_allowlist_link comment_only_blocked_file_push vanilla_no_files personal_no_allowlist personal_disallowed personal_allowed existing_link_no_profile blocked_domain_push no_blocked_file_push; do
   "t_$t"
 done
 echo "test_identity: $pass/$((pass + fail)) pass"
