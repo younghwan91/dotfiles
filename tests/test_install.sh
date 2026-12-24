@@ -25,6 +25,10 @@ points() { [ "$(readlink "$1")" = "$2" ]; }
 
 fresh
 if inst --profile vanilla && [ "$(personal_links)" -eq 0 ] && [ "$(cat "$HOME/.config/dotfiles/profile")" = vanilla ]; then ok; else no vanilla_no_personal_links; fi
+# 가드와 git 훅이 실제로 걸리는가 — settings.json 의 훅은 guard.py 가 없으면 조용히 통과하므로 링크가 빠져도 티가 안 난다
+if points "$HOME/.claude/hooks/guard.py" "$REPO/claude/hooks/guard.py" && grep -q 'hooks/guard.py' "$HOME/.claude/settings.json" \
+   && points "$HOME/.config/git/hooks" "$REPO/git/hooks" \
+   && [ "$(git config --global --includes --type=path core.hooksPath)" -ef "$REPO/git/hooks" ]; then ok; else no guard_and_git_hooks_active; fi
 
 fresh
 if inst --profile personal && points "$HOME/.config/git/allowed-emails" "$P/git/allowed-emails" \
@@ -90,6 +94,7 @@ if command -v zsh >/dev/null; then
   fresh
   got=$(HOME="$HOME" zsh -fc "$(sed -n '/install.sh 가 고른/,/export DOTFILES DOTFILES_OS/p' "$REPO/zsh/zshrc"); print -r -- \"[\$DOTFILES_PROFILE]\"" 2>&1)
   if [ "$got" = "[]" ]; then ok; else echo "    got: $got" > "$HOME/out.txt"; no zshrc_no_profile_leaves_empty; fi
+elif [ -n "${CI:-}" ]; then echo "CI 에는 zsh 가 있어야 한다" > "$HOME/out.txt"; no zsh_missing_in_ci
 fi
 
 # git 신원: 설치 전 ~/.gitconfig 의 신원은 .bak 으로 밀려도 ~/.gitconfig.local 로 옮겨진다 (실제로 잃은 적 있음)

@@ -11,7 +11,7 @@ case "$*" in
   "api user -q .login") echo me ;;
   "repo list me"*) [ ! -f "$S/list-fails" ] || exit 1; printf 'a\nb\n' ;;
   "api repos/me/"*"/rulesets -q"*) r=${2#repos/me/}; r=${r%/rulesets}; [ -f "$S/has-$r" ] && echo 1 || echo 0 ;;
-  "api -X POST repos/me/"*"/rulesets --input -") [ ! -f "$S/post-fails" ] || { cat >/dev/null; exit 1; }; r=${4#repos/me/}; r=${r%/rulesets}; cat >/dev/null; touch "$S/has-$r"; echo "{}" >> "$S/posts" ;;
+  "api -X POST repos/me/"*"/rulesets --input -") [ ! -f "$S/post-fails" ] || { cat >/dev/null; exit 1; }; r=${4#repos/me/}; r=${r%/rulesets}; cat > "$S/body"; touch "$S/has-$r"; echo "{}" >> "$S/posts" ;;
   *) echo "unexpected gh $*" >&2; exit 9 ;;
 esac
 SH
@@ -25,6 +25,12 @@ grep -q "me/b" <<<"$out" || no "check did not name b"
 "$REPO/bin/gh-protect" >/dev/null 2>&1 || no "apply failed"
 [ -f "$T/state/has-b" ] || no "b not protected"
 [ "$(wc -l < "$T/state/posts")" = 1 ] || no "should POST exactly once"
+python3 - "$T/state/body" <<'PY' || no "ruleset does not protect the default branch"
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["enforcement"] == "active" and d["conditions"]["ref_name"] == {"include": ["~DEFAULT_BRANCH"], "exclude": []}
+assert {r["type"] for r in d["rules"]} == {"deletion", "non_fast_forward", "pull_request"}
+PY
 "$REPO/bin/gh-protect" >/dev/null 2>&1; [ "$(wc -l < "$T/state/posts")" = 1 ] || no "second run posted again"
 "$REPO/bin/gh-protect" --check >/dev/null 2>&1 || no "check should pass after apply"
 
@@ -32,5 +38,5 @@ grep -q "me/b" <<<"$out" || no "check did not name b"
 touch "$T/state/list-fails"; "$REPO/bin/gh-protect" >/dev/null 2>&1 && no "list failure should fail"
 rm "$T/state/list-fails" "$T/state/has-b"; touch "$T/state/post-fails"; "$REPO/bin/gh-protect" >/dev/null 2>&1 && no "POST failure should fail"
 
-[ $fail -eq 0 ] && echo "test_gh_protect: 9/9 pass"
+[ $fail -eq 0 ] && echo "test_gh_protect: 10/10 pass"
 exit $fail
