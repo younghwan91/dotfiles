@@ -37,9 +37,9 @@ gh repo clone <owner>/dotfiles ~/git/dotfiles
 | OS | 부트스트랩 명령 | 설치 및 설정 항목 |
 |---|---|---|
 | macOS | `curl -fsSL https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/macos.sh -o setup.sh && bash setup.sh` | Xcode CLT, Homebrew, gh, uv, Oh My Zsh + p10k, Nerd Font, `install.sh --brew` |
-| Ubuntu | `bash setup/ubuntu.sh` | apt 패키지, gh, uv, Node (nvm), Oh My Zsh + p10k, 데스크톱 앱, `install.sh --claude-md` |
-| WSL | `bash setup/wsl.sh` | apt 패키지, uv, Oh My Zsh + p10k, Windows 데스크톱 글꼴, `install.sh` |
-| Windows | `pwsh -File windows\setup.ps1` | `windows/winget-packages.json` 기반 `winget import`, `windows/install.ps1` |
+| Ubuntu | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/ubuntu.sh && bash setup.sh` | apt 패키지, gh, uv, Node (nvm), Oh My Zsh + p10k, 데스크톱 앱, `install.sh --claude-md` |
+| WSL | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/wsl.sh && bash setup.sh` | apt 패키지, uv, Oh My Zsh + p10k, Windows 데스크톱 글꼴, `install.sh` |
+| Windows | `winget install Git.Git` 후 새 터미널에서 레포를 클론하고 `powershell -ExecutionPolicy Bypass -File windows\setup.ps1` | `windows/winget-packages.json` 기반 `winget import`, `windows/install.ps1` |
 
 브라우저 로그인이 필요한 단계(GitHub, SSH 키, Google Drive, Claude Code)는 [setup/MANUAL.md](setup/MANUAL.md)에서 안내합니다.
 
@@ -66,7 +66,7 @@ cp -r /tmp/dotfiles/claude/skills/readme-update ~/.claude/skills/      # 선택
 {
   "hooks": {
     "PreToolUse": [{
-      "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep",
+      "matcher": "Bash|PowerShell|Read|Edit|Write|MultiEdit|NotebookEdit|Grep",
       "hooks": [{
         "type": "command",
         "timeout": 10,
@@ -96,7 +96,7 @@ echo '{"tool_name":"Bash","tool_input":{"command":"cat .env"},"cwd":"/tmp"}' | p
 
 ## 주요 기능
 
-- **하나의 레포, 모든 OS**: macOS·Linux·WSL은 심볼릭 링크(`install.sh`), Windows는 `install.ps1` 복사로 구성해 `git pull`이나 `pull-all`만으로 모든 PC를 즉시 갱신합니다.
+- **하나의 레포, 모든 OS**: macOS·Linux·WSL은 심볼릭 링크(`install.sh`), Windows는 `install.ps1` 복사로 구성합니다. Unix PC는 `git pull`이나 `pull-all`만으로 갱신되고, Windows는 `install.ps1`을 다시 실행합니다(관리자로 한 번 실행하면 매일 동기화가 예약됩니다).
 - **프로필 분리 (`vanilla` / `personal`)**: 공개 가능한 범용 설정과 비공개 `personal/`(Git 신원 허용 목록, SSH 호스트, 호스트 크론, 개인 Claude 에이전트)을 분리해 관리합니다.
 - **전역 Git 훅 & 로컬 CI**: `pre-commit` 신원 검사, `commit-msg` 영문 전용 검사, `pre-push` `ci-local.py`로 푸시할 커밋을 격리된 워크트리에서 미리 검증합니다.
 - **호스트 간 동기화 도구**: `bin/pull-all`, `bin/cron-install`, `bin/ssh-keys-sync`, `bin/ssh-fallback`, `bin/repos-doctor`, `bin/gh-protect`로 레포지토리, 크론, SSH 키를 일관되게 유지합니다.
@@ -122,7 +122,7 @@ zsh/zshrc               모든 OS
 
 ## 기여
 
-- **PR 워크플로우**: 브랜치를 만들어 PR로 변경 사항을 올립니다(`main` 브랜치에는 직접 push할 수 없습니다).
+- **PR 워크플로우**: 브랜치를 만들어 `develop`으로 PR을 올립니다(`main`은 릴리스만 받습니다).
 - **커밋 메시지**: 영문 Conventional Commits 형식(`feat(install): ...`, `docs(readme): ...`)을 사용합니다.
 - **사전 검사**: 커밋 전 `python3 tests/check_no_personal.py`를 실행하며, `pre-push` 훅이 `ci-local.py`로 `.github/workflows/ci.yml`을 로컬에서 검증합니다.
 

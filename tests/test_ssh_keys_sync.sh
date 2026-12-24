@@ -12,6 +12,10 @@ k() { echo "ssh-ed25519 AAAA$1"; }
 fail=0; no() { echo "FAIL $1"; fail=1; }
 run() { SSH_KEYS_URL="$1" "$REPO/bin/ssh-keys-sync" "${@:2}" >/dev/null 2>&1; }
 
+before=$(cat "$T/ak")
+run "file://$T/gh.keys" --help || no "help failed"
+run "file://$T/gh.keys" --nope && no "unknown option accepted"
+[ "$before" = "$(cat "$T/ak")" ] || no "help or a typo changed the file"
 run "file://$T/gh.keys" --check && no "check should report a difference"
 run "file://$T/gh.keys" || no "sync failed"
 if ! { grep -q AAAAgh2 "$T/ak" && grep -q AAAAextra1 "$T/ak"; }; then no "missing keys after sync"; fi
@@ -41,5 +45,5 @@ before=$(cat "$T/ak"); k gh3 >> "$T/gh.keys"; mkdir -p "$T/home/.config/dotfiles
 HOME="$T/home" DOTFILES_PERSONAL="$T/none" run "file://$T/gh.keys" && no "missing personal repo should fail"
 [ "$before" = "$(cat "$T/ak")" ] || no "missing personal repo changed the file"
 
-[ $fail -eq 0 ] && echo "test_ssh_keys_sync: 16/16 pass"
+[ $fail -eq 0 ] && echo "test_ssh_keys_sync: 19/19 pass"
 exit $fail

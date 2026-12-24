@@ -39,13 +39,13 @@ Git follows the same pattern: `git/gitconfig` includes `~/.gitconfig.local` for 
 
 - `pre-commit` — checks commit identity (when `~/.config/git/allowed-emails` exists; `personal` rejects if missing). Repos with `.pre-commit-config.yaml` also run `uvx pre-commit run`.
 - `commit-msg` — rejects commit messages containing Hangul, kana or CJK ideographs (commit messages are English). One-off override: `COMMIT_MSG_ALLOW_NON_ENGLISH=1`.
-- `pre-push` — after identity checks, runs `ci-local.py`: reads the repo's `.github/workflows/ci.yml` and executes its steps against the **commits being pushed** (in a separate worktree + venv under `.git/ci-local/`). Skips `services:` jobs and `uses:` actions, and respects `continue-on-error`. Bypass with `git push --no-verify` or `SKIP_CI_LOCAL=1`.
+- `pre-push` — after identity checks, runs `ci-local.py`: reads the repo's `.github/workflows/ci.yml` and executes its steps against the **commits being pushed** (in a separate worktree + venv under `.git/ci-local/`). Needs `uv`. Skips `services:` and Windows/macOS jobs, `uses:` actions, steps after `uv build`, and `if:` conditions that need GitHub context; respects `continue-on-error`. In public repos it also skips pytest, coverage and mutation steps (GitHub CI runs them); `CI_LOCAL_FULL=1` runs everything. Bypass with `git push --no-verify` or `SKIP_CI_LOCAL=1`. Once the push lands, a background job runs `cron-install` on this host, then `pull-all` and `cron-install` on each `sync.peers` host (log: `~/.cache/push-sync.log`; turn off with `PUSH_SYNC_SKIP=1`).
 
 **Cross-Host Repos & Cron** (peer hosts configured via `sync.peers` in `~/.gitconfig.local`; failure alert script via `sync.alert`):
 
 - `bin/pull-all` — fast-forwards all repos under `~/git`. `--ci-gate` only pulls commits with green GitHub checks (leaves red or pending repos untouched and reports `⏸`); `--check` only reports behind repos.
 - `bin/cron-install` — installs `~/git/*/deploy/crontab.<host>` (and `*/personal/deploy/`) as fenced per-repo blocks into the user crontab. Leaves lines outside fences untouched, preserves old blocks if a file is missing, aborts on invalid lines, and backs up previous crontabs to `~/.local/state/cron-install/`.
-- `bin/ssh-keys-sync` — syncs `~/.ssh/authorized_keys` across all machines using your GitHub account's public keys + `personal/ssh/authorized_keys` (`install.ps1` on Windows). Adding a key to GitHub propagates it to all machines on the next sync. Leaves `authorized_keys` untouched if GitHub is unreachable or returns 0 keys. `--check` reports only.
+- `bin/ssh-keys-sync` — syncs `~/.ssh/authorized_keys` across all machines using your GitHub account's public keys + `personal/ssh/authorized_keys` (on Windows `install.ps1` does it, only when `personal/` is cloned). Adding a key to GitHub propagates it to all machines on the next sync. Keys on neither list are removed (previous file: `authorized_keys.bak-dotfiles`). Changes nothing if GitHub is unreachable or returns 0 keys, or if the `personal` profile's repo is missing. `--check` reports only.
 - `bin/ssh-fallback` — ssh `ProxyCommand` that tries several addresses for one host in order (wired → Wi-Fi → `.local`) and relays to the first that answers: `ProxyCommand ssh-fallback %p box-eth.lan box-wifi.lan box.local`, plus `HostKeyAlias box`. Picks the connect-timeout flag per OS (`nc -G` on macOS, `-w` elsewhere) and leaves the relay without an idle timeout.
 - `bin/repos-doctor` — read-only check for silently broken git, hook, or environment setups (`core.hooksPath` pointing to stale paths, broken `.venv` shebangs, dangling global links, etc.). Exits 1 if issues are found.
 - `bin/gh-protect` — applies a "main via PR" ruleset (default branch via PR only, 0 required approvals, block force-push and deletion) to each of your public repos. `--check` reports missing repos only. Run daily via cron so new public repos are never missed.
@@ -59,9 +59,9 @@ Other links:
 | `npm/npmrc` | `~/.npmrc` | All |
 | `linux/systemd/rclone-gdrive.service` | `~/.config/systemd/user/` — mounts Google Drive at `~/gdrive` when `gdrive` remote exists | Linux |
 | `claude/hud/statusline.sh` | `~/.claude/hud/` + `statusLine` in `settings.json` | All |
-| `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` — **only with `--claude-md`**. Imports `~/.claude/CLAUDE.personal.md` at the end | All |
+| `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` — **only with `--claude-md` or the `personal` profile; always copied on Windows**. Imports `~/.claude/CLAUDE.personal.md` at the end | All |
 | `claude/hooks/guard.py` | `~/.claude/hooks/` + `PreToolUse` guard entry and `permissions.deny` in `settings.json` | All |
-| `personal/ssh/config` | `~/.ssh/config.d/dotfiles-personal.conf` + `Include config.d/*.conf` at top of `~/.ssh/config` — shared host list across all machines; keys are not synced | `personal` only |
+| `personal/ssh/config` | `~/.ssh/config.d/dotfiles-personal.conf` + `Include config.d/*.conf` at the end of `~/.ssh/config` (this machine's own values win) — shared host list across all machines; keys are not synced | `personal` only |
 | `personal/claude/agents/*.md`, `personal/claude/CLAUDE.md` | `~/.claude/agents/`, `~/.claude/CLAUDE.personal.md` | `personal` only |
 | Orca skills `orca-cli`, `orchestration`, `computer-use` | Installed via `orca skills install` to `~/.agents/skills/` + `~/.claude/skills/` when Orca CLI is present (`orca-ide` on Linux) | All |
 | `macos/karabiner.json` | `~/.config/karabiner/` | macOS |
@@ -137,7 +137,7 @@ pwsh -File C:\dev\git\dotfiles\windows\install.ps1
 | `cla` | `claude --dangerously-skip-permissions` |
 | `doctor` | Read-only check for recurring issues: whether `WSLService` is stopped, whether common apps are missing from startup; prints fix instructions |
 
-Fresh machine: `pwsh -File windows\setup.ps1` runs `winget import` from `windows/winget-packages.json` (the Windows Brewfile equivalent), then runs `install.ps1`. Refresh the list with `winget export -o windows\winget-packages.json` and strip runtimes/frameworks (they pull in automatically as dependencies).
+Fresh machine: `powershell -ExecutionPolicy Bypass -File windows\setup.ps1` runs `winget import` from `windows/winget-packages.json` (the Windows Brewfile equivalent), then runs `install.ps1`. Refresh the list with `winget export -o windows\winget-packages.json` and strip runtimes/frameworks (they pull in automatically as dependencies).
 
 `windows/bin` uses `.cmd` shims instead of PowerShell profile functions by design: they work in `cmd`, Windows PowerShell 5.1, and `pwsh` 7 alike without relying on `Documents` (which Defender Controlled Folder Access may lock) or execution policies (5.1 ships with scripts disabled).
 
@@ -158,9 +158,9 @@ The profile lives outside `Documents` (`~\.config\powershell\profile.ps1`) becau
 
 ## Claude Code Status Line
 
-`claude/hud/statusline.sh` — displays model, directory & git branch, context/usage limits, CPU / memory / temperature / GPU, weather, host, and session name. Omits segments unavailable on the machine (no GPU, no sensors, no `node`). Requires `jq`.
+`claude/hud/statusline.sh` — displays model, directory & git branch, context/usage limits, CPU / memory / temperature / GPU, weather, host, and session name. Omits segments unavailable on the machine (no GPU, no sensors). Requires `jq` and `node`.
 
-Also works in Git Bash on native Windows: converts backslashes in `cwd` and fetches CPU/memory from PowerShell (cached, refreshed in the background). Because `install.sh` is bash-only, configure `statusLine.command` manually in `~/.claude/settings.json` pointing to Git's bash by full path — plain `bash` resolves to WSL's `bash.exe` on Windows hosts and fails to find the script:
+Also works in Git Bash on native Windows: converts backslashes in `cwd` and fetches CPU/memory from PowerShell (cached, refreshed in the background). Because `install.sh` is bash-only, copy `claude/hud/statusline.sh` to `~/.claude/hud/` and configure `statusLine.command` manually in `~/.claude/settings.json` pointing to Git's bash by full path — plain `bash` resolves to WSL's `bash.exe` on Windows hosts and fails to find the script:
 
 ```json
 "statusLine": {"type": "command", "command": "\"C:/Program Files/Git/bin/bash.exe\" \"C:/Users/<you>/.claude/hud/statusline.sh\""}
@@ -168,13 +168,13 @@ Also works in Git Bash on native Windows: converts backslashes in `cwd` and fetc
 
 Install `jq` first (`winget install jqlang.jq`).
 
-Only the `statusLine` key is modified in `~/.claude/settings.json`; other hooks, `env`, and plugins remain per-machine.
+The installer changes only `statusLine` (not on Windows), the guard's `PreToolUse` entry and `permissions.deny` in `~/.claude/settings.json`, and keeps the previous file as `settings.json.bak-dotfiles`; other hooks, `env`, and plugins remain per-machine.
 
 ## Claude Code Guard
 
-`claude/hooks/guard.py` is a `PreToolUse` hook (Bash, Read, Edit, Write, Grep) that enforces guardrails even under `--dangerously-skip-permissions`:
+`claude/hooks/guard.py` is a `PreToolUse` hook (Bash, PowerShell, Read, Edit, Write, Grep) that enforces guardrails even under `--dangerously-skip-permissions`:
 
-- **Secret Leak Prevention**: Blocks reading, printing, copying, or sending `.env` and variants (templates like `.env.example` are allowed), `~/.claude/.credentials.json`, SSH private keys, `~/.zshenv.local`, and `~/.pgpass`, as well as dumping the environment after sourcing (`env`, `printenv NAME`, `echo $..._DB/KEY/TOKEN`, `set -x`). Allowed: sourcing for execution (`set -a; . ./.env; set +a`, `export $(grep -v '^#' .env | xargs)`, `source <(grep ...)`), listing key names only (`cut -d= -f1`, `sed 's/=.*//'`, `grep -o '^NAME'`), existence checks (`grep -q`, `[ -n "$VAR" ]`), and non-secret keys selected by name (`grep '^TIMESCALE_HOST=' .env`).
+- **Secret Leak Prevention**: Blocks reading, printing, or sending (local `cp`/`mv` is allowed) `.env` and variants (templates like `.env.example` are allowed), `~/.claude/.credentials.json`, SSH private keys, `~/.zshenv.local`, `~/.zshrc.local`, `~/.pgpass`, `~/.netrc`, `~/.git-credentials`, and `rclone.conf`, as well as dumping the environment after sourcing (`env`, `printenv NAME`, `echo $..._DB/KEY/TOKEN`, `set -x`). Allowed: sourcing for execution (`set -a; . ./.env; set +a`, `export $(grep -v '^#' .env | xargs)`, `source <(grep ...)`), listing key names only (`cut -d= -f1`, `sed 's/=.*//'`, `grep -o '^NAME'`), existence checks (`grep -q`, `[ -n "$VAR" ]`), and non-secret keys selected by name (`grep '^TIMESCALE_HOST=' .env`).
 - **Irreversible Actions**: Blocks force-push (`--force-with-lease` is allowed), dropping/truncating shared DB tables (including via psql/sqlite heredocs), wiping or overwriting crontab (repos own `deploy/crontab.<host>`; use `cron-install`), deleting Docker volumes (single copy of DB), rebooting/powering off, recursive deletion of `/`, `~`, `~/git`, `.`, or `.git`, and un-messaged `git stash` / `pop` / `clear` / bare `drop` (the stash stack is shared across all worktrees).
 - **Production Checkouts**: Blocks switching or creating non-`main` branches in `~/git/<repo>` checkouts used by cron (use a worktree instead).
 
@@ -182,7 +182,7 @@ Commands are parsed with quotes, `$( )`, and heredocs in mind: text written to f
 
 ## Checks
 
-Steps in `.github/workflows/ci.yml` run in both GitHub Actions and the `pre-push` hook (`ci-local.py`). `main` accepts changes via PR only.
+Steps in `.github/workflows/ci.yml` run in both GitHub Actions and the `pre-push` hook (`ci-local.py`). `main` and `develop` accept changes via PR only.
 
 | Category | Scripts |
 |---|---|

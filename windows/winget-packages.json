@@ -11,6 +11,9 @@
           "PackageIdentifier": "Git.Git"
         },
         {
+          "PackageIdentifier": "astral-sh.uv"
+        },
+        {
           "PackageIdentifier": "VideoLAN.VLC"
         },
         {

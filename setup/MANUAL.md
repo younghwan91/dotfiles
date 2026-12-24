@@ -20,7 +20,7 @@ gh auth refresh -h github.com -s admin:public_key
 gh ssh-key add ~/.ssh/id_ed25519.pub --title "$(hostname)"
 ssh -T git@github.com                             # expect "Hi <your GitHub user>!"
 gh config set git_protocol ssh
-git -C ~/git/dotfiles remote set-url origin "git@github.com:$(gh repo view --json nameWithOwner -q .nameWithOwner).git"
+(cd ~/git/dotfiles && slug=$(gh repo view --json nameWithOwner -q .nameWithOwner) && git remote set-url origin "git@github.com:$slug.git")
 ```
 Without this step, pushes fail: `~/.gitconfig` is the repo's file and has no HTTPS credential helper.
 
