@@ -38,13 +38,14 @@ git 도 같은 방식이다: `git/gitconfig` 가 자격 증명 도우미용 `~/.
 **Git 훅** (`core.hooksPath` 로 전역 적용)은 모든 레포에서 돈다:
 
 - `pre-commit` — 커밋 신원 검사(`~/.config/git/allowed-emails` 가 있을 때; personal 은 없으면 거부). `.pre-commit-config.yaml` 이 있는 레포는 `uvx pre-commit run` 도 돈다.
-- `pre-push` — 신원 검사 후 `ci-local.py`: 레포의 `.github/workflows/ci.yml` 을 읽어 그 스텝들을 **푸시할 커밋** 위에서 돌린다(`.git/ci-local/` 아래 별도 워크트리 + venv). `services:` 잡과 `uses:` 액션은 건너뛰고 `continue-on-error` 는 따른다. 우회는 `git push --no-verify` 또는 `SKIP_CI_LOCAL=1`.
+- `commit-msg` — 한글·가나·한자가 든 커밋 메시지를 거부한다(커밋 메시지는 영어). 한 번만 넘기려면 `COMMIT_MSG_ALLOW_NON_ENGLISH=1`.
+- `pre-push` — 신원 검사 후 `ci-local.py`: 레포의 `.github/workflows/ci.yml` 을 읽어 그 스텝들을 **푸시할 커밋** 위에서 돌린다(`.git/ci-local/` 아래 별도 워크트리 + venv). `uv` 가 필요하다. `services:` 잡, Windows·macOS 잡, `uses:` 액션, `uv build` 뒤 스텝, GitHub 문맥이 필요한 `if:` 는 건너뛰고 `continue-on-error` 는 따른다. 공개 레포에서는 pytest·커버리지·변이 검사도 건너뛴다(GitHub CI 가 돈다). 전부 돌리려면 `CI_LOCAL_FULL=1`. 우회는 `git push --no-verify` 또는 `SKIP_CI_LOCAL=1`. 푸시가 원격에 반영되면 백그라운드로 이 PC 에서 `cron-install` 을, `sync.peers` 의 각 PC 에서 `pull-all` 과 `cron-install` 을 돌린다(로그 `~/.cache/push-sync.log`, 끄기 `PUSH_SYNC_SKIP=1`).
 
 **호스트 간 레포와 크론** (상대 PC 는 `~/.gitconfig.local` 의 `sync.peers`, 실패 알림 스크립트는 `sync.alert`):
 
 - `bin/pull-all` — `~/git` 아래 모든 레포를 fast-forward. `--ci-gate` 는 GitHub 체크가 초록인 커밋만 받고(빨강이거나 아직 도는 중이면 그대로 두고 ⏸ 로 보고), `--check` 는 뒤처진 레포만 보고한다.
 - `bin/cron-install` — `~/git/*/deploy/crontab.<호스트>`(와 `*/personal/deploy/`) 를 레포마다 울타리 친 블록으로 사용자 crontab 에 설치한다. 울타리 밖 줄은 건드리지 않는다. 파일이 없으면 옛 블록을 유지하고, 잘못된 줄이 있으면 설치를 멈추며, 이전 crontab 은 `~/.local/state/cron-install/` 에 백업한다.
-- `bin/ssh-keys-sync` — 모든 PC 의 `~/.ssh/authorized_keys` 를 GitHub 계정의 공개키 + `personal/ssh/authorized_keys` 로 맞춘다(Windows 는 `install.ps1`). 새 PC 는 GitHub 에 키를 올리면 다음 동기화 때 모든 PC 에 들어갈 수 있다. GitHub 에서 못 받거나 0개면 건드리지 않는다. `--check` 는 보고만.
+- `bin/ssh-keys-sync` — 모든 PC 의 `~/.ssh/authorized_keys` 를 GitHub 계정의 공개키 + `personal/ssh/authorized_keys` 로 맞춘다(Windows 는 `install.ps1` 이, `personal/` 을 clone 했을 때만). 새 PC 는 GitHub 에 키를 올리면 다음 동기화 때 모든 PC 에 들어갈 수 있다. 두 목록에 없는 키는 지운다(이전 파일은 `authorized_keys.bak-dotfiles`). GitHub 에서 못 받거나 0개일 때, personal 프로필인데 personal 레포가 없을 때는 건드리지 않는다. `--check` 는 보고만.
 - `bin/ssh-fallback` — 한 호스트의 주소 후보(유선 → Wi-Fi → `.local`)를 차례로 찔러 처음 열리는 곳으로 붙는 ssh `ProxyCommand`. `ProxyCommand ssh-fallback %p box-eth.lan box-wifi.lan box.local` 에 `HostKeyAlias box` 를 같이 쓴다. 연결 제한 옵션은 OS 에 맞춰 고르고(macOS `nc -G`, 그 밖 `-w`), 붙은 뒤 중계에는 유휴 제한을 걸지 않는다.
 - `bin/repos-doctor` — 조용히 고장 난 git·훅·환경 설정(옛 경로를 가리키는 `core.hooksPath`, 깨진 `.venv` shebang, 끊긴 전역 링크 등)을 찾아 보고만 한다. 문제가 있으면 종료 코드 1.
 - `bin/gh-protect` — 내 공개 레포마다 "main via PR" ruleset(기본 브랜치는 PR 로만, 승인 0개, force push·삭제 금지)을 건다. `--check` 는 빠진 레포만 보고한다. 새 공개 레포를 놓치지 않게 크론으로 매일 돌린다.
@@ -58,9 +59,9 @@ git 도 같은 방식이다: `git/gitconfig` 가 자격 증명 도우미용 `~/.
 | `npm/npmrc` | `~/.npmrc` | 전체 |
 | `linux/systemd/rclone-gdrive.service` | `~/.config/systemd/user/` — `~/gdrive` 에 Google Drive, `gdrive` 리모트가 생기면 켜짐 | Linux |
 | `claude/hud/statusline.sh` | `~/.claude/hud/` + `settings.json` 의 `statusLine` | 전체 |
-| `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` — **`--claude-md` 일 때만**. 끝에서 `~/.claude/CLAUDE.personal.md` 를 import | 전체 |
+| `claude/CLAUDE.md` | `~/.claude/CLAUDE.md` — **`--claude-md` 이거나 personal 프로필일 때만, Windows 는 늘 복사**. 끝에서 `~/.claude/CLAUDE.personal.md` 를 import | 전체 |
 | `claude/hooks/guard.py` | `~/.claude/hooks/` + `settings.json` 의 가드 `PreToolUse` 항목과 `permissions.deny` | 전체 |
-| `personal/ssh/config` | `~/.ssh/config.d/dotfiles-personal.conf` + `~/.ssh/config` 맨 위 `Include config.d/*.conf` — 모든 PC 가 같은 호스트 목록. 키는 동기화하지 않는다 | personal 만 |
+| `personal/ssh/config` | `~/.ssh/config.d/dotfiles-personal.conf` + `~/.ssh/config` 맨 끝 `Include config.d/*.conf`(이 PC 의 값이 우선) — 모든 PC 가 같은 호스트 목록. 키는 동기화하지 않는다 | personal 만 |
 | `personal/claude/agents/*.md`, `personal/claude/CLAUDE.md` | `~/.claude/agents/`, `~/.claude/CLAUDE.personal.md` | personal 만 |
 | Orca 스킬 `orca-cli`, `orchestration`, `computer-use` | `orca skills install` 로 `~/.agents/skills/` + `~/.claude/skills/` — Orca CLI 가 있을 때(Linux 는 `orca-ide`) | 전체 |
 | `macos/karabiner.json` | `~/.config/karabiner/` | macOS |
@@ -137,7 +138,7 @@ pwsh -File C:\dev\git\dotfiles\windows\install.ps1
 | `cla` | `claude --dangerously-skip-permissions` |
 | `doctor` | 되풀이되는 문제를 읽기 전용으로 점검: WSLService 가 꺼졌는지, 자주 쓰는 앱이 시작 프로그램에서 빠졌는지; 고치는 법을 출력 |
 
-새 PC: `pwsh -File windows\setup.ps1` 이 `windows/winget-packages.json`(Windows 판 Brewfile)으로 `winget import` 를 한 뒤 `install.ps1` 을 돌린다. 목록은 `winget export -o windows\winget-packages.json` 으로 새로 받고, 런타임·프레임워크는 지운다(의존성으로 따라 들어온다).
+새 PC: `powershell -ExecutionPolicy Bypass -File windows\setup.ps1` 이 `windows/winget-packages.json`(Windows 판 Brewfile)으로 `winget import` 를 한 뒤 `install.ps1` 을 돌린다. 목록은 `winget export -o windows\winget-packages.json` 으로 새로 받고, 런타임·프레임워크는 지운다(의존성으로 따라 들어온다).
 
 `windows/bin` 이 PowerShell 프로필이 아니라 `.cmd` 심인 건 일부러다: cmd, Windows PowerShell 5.1, pwsh 7 어디서나 돌고, `Documents`(프로필이 거기 있는데 Defender 의 제어된 폴더 액세스가 잠글 수 있다)나 실행 정책(5.1 은 스크립트가 꺼진 채 나온다)에 기대지 않는다.
 
@@ -158,9 +159,9 @@ pwsh -File C:\dev\git\dotfiles\windows\install.ps1
 
 ## Claude Code 상태줄
 
-`claude/hud/statusline.sh` — 모델, 디렉터리와 git 브랜치, 컨텍스트·사용량 한도, CPU / 메모리 / 온도 / GPU, 날씨, 호스트와 세션 이름. PC 가 줄 수 없는 부분(GPU 없음, 센서 없음, `node` 없음)은 뺀다. `jq` 가 필요하다.
+`claude/hud/statusline.sh` — 모델, 디렉터리와 git 브랜치, 컨텍스트·사용량 한도, CPU / 메모리 / 온도 / GPU, 날씨, 호스트와 세션 이름. PC 가 줄 수 없는 부분(GPU 없음, 센서 없음)은 뺀다. `jq` 와 `node` 가 필요하다.
 
-네이티브 Windows 의 Git Bash 에서도 돈다: cwd 의 역슬래시를 바꾸고 CPU / 메모리는 PowerShell 에서 가져온다(캐시, 백그라운드 갱신). `install.sh` 는 bash 전용이라 거기선 `~/.claude/settings.json` 의 `statusLine.command` 를 손으로 적고, Git 의 bash 를 전체 경로로 가리킨다 — 그냥 `bash` 는 Windows 호스트에서 WSL 의 `bash.exe` 로 풀려 스크립트를 못 찾는다:
+네이티브 Windows 의 Git Bash 에서도 돈다: cwd 의 역슬래시를 바꾸고 CPU / 메모리는 PowerShell 에서 가져온다(캐시, 백그라운드 갱신). `install.sh` 는 bash 전용이라 거기선 `claude/hud/statusline.sh` 를 `~/.claude/hud/` 에 복사하고 `~/.claude/settings.json` 의 `statusLine.command` 를 손으로 적고, Git 의 bash 를 전체 경로로 가리킨다 — 그냥 `bash` 는 Windows 호스트에서 WSL 의 `bash.exe` 로 풀려 스크립트를 못 찾는다:
 
 ```json
 "statusLine": {"type": "command", "command": "\"C:/Program Files/Git/bin/bash.exe\" \"C:/Users/<you>/.claude/hud/statusline.sh\""}
@@ -168,13 +169,13 @@ pwsh -File C:\dev\git\dotfiles\windows\install.ps1
 
 먼저 `jq` 를 설치한다(`winget install jqlang.jq`).
 
-`~/.claude/settings.json` 에서 이것 때문에 바꾸는 건 `statusLine` 키뿐이다. 다른 훅, `env`, 플러그인은 PC 마다 따로 둔다.
+설치 스크립트는 `~/.claude/settings.json` 에서 `statusLine`(Windows 제외), 가드 `PreToolUse` 항목, `permissions.deny` 만 바꾸고 이전 파일을 `settings.json.bak-dotfiles` 로 남긴다. 다른 훅, `env`, 플러그인은 PC 마다 따로 둔다.
 
 ## Claude Code 가드
 
-`claude/hooks/guard.py` 는 `PreToolUse` 훅(Bash, Read, Edit, Write, Grep)으로, `--dangerously-skip-permissions` 에서도 다음을 막는다:
+`claude/hooks/guard.py` 는 `PreToolUse` 훅(Bash, PowerShell, Read, Edit, Write, Grep)으로, `--dangerously-skip-permissions` 에서도 다음을 막는다:
 
-- **비밀값 유출**: `.env` 와 그 변형(`.env.example` 같은 템플릿은 괜찮다), `~/.claude/.credentials.json`, SSH 개인 키, `~/.zshenv.local`, `~/.pgpass` 를 읽기·출력·복사·전송하는 것, 그리고 불러온 뒤 환경을 쏟아내는 것(`env`, `printenv NAME`, `echo $..._DB/KEY/TOKEN`, `set -x`). 허용되는 것: 불러 쓰기(`set -a; . ./.env; set +a`, `export $(grep -v '^#' .env | xargs)`, `source <(grep ...)`), 키 이름만 보기(`cut -d= -f1`, `sed 's/=.*//'`, `grep -o '^NAME'`), 존재 확인(`grep -q`, `[ -n "$VAR" ]`), 이름으로 고른 비밀 아닌 키(`grep '^TIMESCALE_HOST=' .env`).
+- **비밀값 유출**: `.env` 와 그 변형(`.env.example` 같은 템플릿은 괜찮다), `~/.claude/.credentials.json`, SSH 개인 키, `~/.zshenv.local`, `~/.zshrc.local`, `~/.pgpass`, `~/.netrc`, `~/.git-credentials`, `rclone.conf` 를 읽기·출력·전송하는 것(로컬 `cp`/`mv` 는 허용), 그리고 불러온 뒤 환경을 쏟아내는 것(`env`, `printenv NAME`, `echo $..._DB/KEY/TOKEN`, `set -x`). 허용되는 것: 불러 쓰기(`set -a; . ./.env; set +a`, `export $(grep -v '^#' .env | xargs)`, `source <(grep ...)`), 키 이름만 보기(`cut -d= -f1`, `sed 's/=.*//'`, `grep -o '^NAME'`), 존재 확인(`grep -q`, `[ -n "$VAR" ]`), 이름으로 고른 비밀 아닌 키(`grep '^TIMESCALE_HOST=' .env`).
 - **되돌릴 수 없는 것**: 강제 push(`--force-with-lease` 는 괜찮다), 공용 DB 테이블 삭제·비우기(psql/sqlite heredoc 도), crontab 지우기나 파일 통째 설치(레포가 `deploy/crontab.<호스트>` 를 가진다; `cron-install` 을 쓸 것), Docker 볼륨 삭제(DB 사본이 하나뿐), 재부팅·전원 끄기, `/`·`~`·`~/git`·`.`·`.git` 재귀 삭제, 메시지 없는 `git stash` / `pop` / `clear` / 그냥 `drop`(stash 스택은 모든 워크트리가 같이 쓴다).
 - **운영 체크아웃**: crontab 이 돌리는 `~/git/<레포>` 에서 `main` 이외 브랜치로 바꾸거나 만드는 것(대신 워크트리에서 작업).
 
@@ -182,7 +183,7 @@ pwsh -File C:\dev\git\dotfiles\windows\install.ps1
 
 ## 검사
 
-`.github/workflows/ci.yml` 의 스텝은 GitHub Actions 와 `pre-push` 훅(`ci-local.py`) 둘 다 돌린다. `main` 은 PR 로만 받는다.
+`.github/workflows/ci.yml` 의 스텝은 GitHub Actions 와 `pre-push` 훅(`ci-local.py`) 둘 다 돌린다. `main` 과 `develop` 은 PR 로만 받는다.
 
 | 종류 | 스크립트 |
 |---|---|

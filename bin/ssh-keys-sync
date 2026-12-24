@@ -11,6 +11,11 @@
 #   ssh-keys-sync --check    다르면 보고만 하고 1 로 끝난다
 #   SSH_KEYS_OWNER=<login>   GitHub 계정 (기본: dotfiles origin 의 주인)
 set -euo pipefail
+case ${1:-} in
+  ''|--check) ;;
+  -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) echo "ssh-keys-sync: 모르는 옵션: $1" >&2; exit 2 ;;
+esac
 check=0; [ "${1:-}" = --check ] && check=1
 dotfiles=${DOTFILES:-$HOME/git/dotfiles}
 personal=${DOTFILES_PERSONAL:-$dotfiles/personal}

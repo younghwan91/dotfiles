@@ -308,7 +308,7 @@ fi
 # ---- 점검 ----
 echo
 shell_missing && echo "  ${Y}참고${R} zsh·Oh My Zsh·powerlevel10k 중 빠진 게 있다 — install.sh --shell (가볍게) 또는 setup/<os>.sh (전체)"
-command -v jq >/dev/null || echo "  ${Y}참고${R} 상태 줄에 jq 가 필요하다"
+for c in jq node; do command -v $c >/dev/null || echo "  ${Y}참고${R} 상태 줄에 $c 가 필요하다"; done
 for f in ~/.zshrc.bak ~/.gitconfig.bak; do
   [ -e "$f" ] && echo "  ${Y}참고${R} ${f/#$HOME/~} 를 확인 — 머신별·비밀 설정은 ${f%.bak}.local 로 옮길 것"
 done

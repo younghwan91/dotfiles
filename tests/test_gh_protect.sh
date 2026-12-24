@@ -19,6 +19,9 @@ chmod +x "$T/bin/gh"
 export PATH="$T/bin:$PATH" GH_STATE="$T/state"
 fail=0; no() { echo "FAIL $1"; fail=1; }
 
+"$REPO/bin/gh-protect" --help >/dev/null 2>&1 || no "help failed"
+"$REPO/bin/gh-protect" --nope >/dev/null 2>&1 && no "unknown option accepted"
+[ -f "$T/state/has-b" ] && no "help or a typo must not change anything"
 out=$("$REPO/bin/gh-protect" --check 2>&1) && no "check should exit 1 when b is missing"
 grep -q "me/b" <<<"$out" || no "check did not name b"
 [ -f "$T/state/has-b" ] && no "check must not change anything"
@@ -38,5 +41,5 @@ PY
 touch "$T/state/list-fails"; "$REPO/bin/gh-protect" >/dev/null 2>&1 && no "list failure should fail"
 rm "$T/state/list-fails" "$T/state/has-b"; touch "$T/state/post-fails"; "$REPO/bin/gh-protect" >/dev/null 2>&1 && no "POST failure should fail"
 
-[ $fail -eq 0 ] && echo "test_gh_protect: 10/10 pass"
+[ $fail -eq 0 ] && echo "test_gh_protect: 13/13 pass"
 exit $fail

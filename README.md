@@ -37,9 +37,9 @@ On a fresh machine, run the OS setup script first:
 | OS | Bootstrap command | What it sets up |
 |---|---|---|
 | macOS | `curl -fsSL https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/macos.sh -o setup.sh && bash setup.sh` | Xcode CLT, Homebrew, gh, uv, Oh My Zsh + p10k, Nerd Font, `install.sh --brew` |
-| Ubuntu | `bash setup/ubuntu.sh` | apt packages, gh, uv, Node (nvm), Oh My Zsh + p10k, desktop apps, `install.sh --claude-md` |
-| WSL | `bash setup/wsl.sh` | apt packages, uv, Oh My Zsh + p10k, Windows desktop fonts, `install.sh` |
-| Windows | `pwsh -File windows\setup.ps1` | `winget import` from `windows/winget-packages.json`, `windows/install.ps1` |
+| Ubuntu | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/ubuntu.sh && bash setup.sh` | apt packages, gh, uv, Node (nvm), Oh My Zsh + p10k, desktop apps, `install.sh --claude-md` |
+| WSL | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/wsl.sh && bash setup.sh` | apt packages, uv, Oh My Zsh + p10k, Windows desktop fonts, `install.sh` |
+| Windows | `winget install Git.Git`, clone the repo from a new terminal, then `powershell -ExecutionPolicy Bypass -File windows\setup.ps1` | `winget import` from `windows/winget-packages.json`, `windows/install.ps1` |
 
 Browser logins (GitHub, SSH keys, Google Drive, Claude Code) are documented in [setup/MANUAL.md](setup/MANUAL.md).
 
@@ -66,7 +66,7 @@ Then register the hook by merging this into `~/.claude/settings.json` (keep your
 {
   "hooks": {
     "PreToolUse": [{
-      "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep",
+      "matcher": "Bash|PowerShell|Read|Edit|Write|MultiEdit|NotebookEdit|Grep",
       "hooks": [{
         "type": "command",
         "timeout": 10,
@@ -96,7 +96,7 @@ The `vanilla` profile installs public defaults only. `personal/` is a separate p
 
 ## What's inside
 
-- **One repo, every OS**: Symlinked on macOS, Linux, and WSL (`install.sh`) and copied on Windows (`install.ps1`), so `git pull` or `pull-all` updates every machine in place.
+- **One repo, every OS**: Symlinked on macOS, Linux, and WSL (`install.sh`) and copied on Windows (`install.ps1`), so `git pull` or `pull-all` updates Unix machines in place; on Windows, re-run `install.ps1` (run it once as admin and it schedules a daily sync).
 - **Profile separation (`vanilla` / `personal`)**: Keeps reusable public defaults separate from private `personal/` overlays (git identity allowlist, SSH hosts, host crontabs, personal Claude agents).
 - **Global Git hooks & local CI**: `pre-commit` identity checks, `commit-msg` English-only guard, and `pre-push` `ci-local.py` running `.github/workflows/ci.yml` in an isolated worktree before push.
 - **Cross-host tools**: `bin/pull-all`, `bin/cron-install`, `bin/ssh-keys-sync`, `bin/ssh-fallback`, `bin/repos-doctor`, and `bin/gh-protect` keep repositories, crontabs, and SSH keys in sync.
@@ -122,7 +122,7 @@ No secrets live in this repository. Put API keys, tokens, and host-specific sett
 
 ## Contributing
 
-- **PR workflow**: Open a branch and submit a PR (`main` accepts changes via PR only).
+- **PR workflow**: Open a branch and submit a PR to `develop` (`main` takes releases only).
 - **Commit messages**: Use English Conventional Commits (`feat(install): ...`, `docs(readme): ...`).
 - **Checks**: Run `python3 tests/check_no_personal.py` before committing; `pre-push` runs `.github/workflows/ci.yml` locally via `ci-local.py`.
 

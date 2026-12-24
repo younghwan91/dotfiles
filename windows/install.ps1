@@ -42,10 +42,15 @@ if (Test-Path $shared) {
 # Authorized keys: same list as bin/ssh-keys-sync on Linux - the GitHub account's keys plus
 # personal\ssh\authorized_keys. Admin accounts use C:\ProgramData\ssh\administrators_authorized_keys.
 # Never empties the file: if GitHub can't be reached or returns no keys, nothing changes.
+# Only on a PC with the personal repo: someone who installs from a clone of this public repo must not end up
+# letting the repo owner's keys in.
 $owner = (git -C $repo remote get-url origin) -replace '.*github\.com[:/]([^/]+)/.*', '$1'
-try { $ghKeys = (Invoke-RestMethod -TimeoutSec 20 "https://github.com/$owner.keys") -split "`n" | Where-Object { $_ -match '^(ssh-|ecdsa-|sk-)' } }
+$hasPersonal = Test-Path (Join-Path $repo 'personal')
+try { $ghKeys = if ($hasPersonal) { (Invoke-RestMethod -TimeoutSec 20 "https://github.com/$owner.keys") -split "`n" | Where-Object { $_ -match '^(ssh-|ecdsa-|sk-)' } } }
 catch { $ghKeys = @() }
-if ($ghKeys.Count -eq 0) {
+if (-not $hasPersonal) {
+    Write-Host "no personal repo at $repo\personal - skipping authorized keys"
+} elseif ($ghKeys.Count -eq 0) {
     Write-Warning "authorized keys: no keys from github.com/$owner.keys - left unchanged"
 } else {
     $extraFile = Join-Path $repo 'personal\ssh\authorized_keys'
@@ -62,11 +67,7 @@ if ($ghKeys.Count -eq 0) {
     $akFile = if ($isAdmin) { 'C:\ProgramData\ssh\administrators_authorized_keys' } else { Join-Path $HOME '.ssh\authorized_keys' }
     $want = ($lines -join "`n") + "`n"
     $have = if (Test-Path $akFile) { [IO.File]::ReadAllText($akFile) -replace '\r\n', "`n" } else { '' }
-    # Without the personal repo its keys are unknown, so a key that is only here may be one of them.
-    $dropped = @($have -split "`n" | Where-Object { $_ -notmatch '^\s*(#|$)' -and -not $seen[(Get-KeyId $_)] })
-    if (-not (Test-Path (Join-Path $repo 'personal')) -and $dropped.Count -gt 0) {
-        Write-Warning "authorized keys: no personal repo, and $($dropped.Count) key(s) in $akFile are not on GitHub - left unchanged"
-    } elseif ($want -ne $have) {
+    if ($want -ne $have) {
         try {
             if (Test-Path $akFile) { Copy-Item $akFile "$akFile.bak-dotfiles" -Force -ErrorAction Stop }
             [IO.File]::WriteAllText($akFile, $want)   # keeps the file's ACL

@@ -6,6 +6,11 @@
 #   gh-protect           빠진 레포에 건다
 #   gh-protect --check   빠진 레포만 보고하고 1 로 끝난다
 set -euo pipefail
+case ${1:-} in
+  ''|--check) ;;
+  -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) echo "gh-protect: 모르는 옵션: $1" >&2; exit 2 ;;
+esac
 check=0; [ "${1:-}" = --check ] && check=1
 owner=$(gh api user -q .login)
 rules='{"name":"main via PR","target":"branch","enforcement":"active",
