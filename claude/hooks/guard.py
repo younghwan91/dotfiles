@@ -47,10 +47,10 @@ def resolve(cwd, p):
     return canon(posixpath.join(slashes(cwd or "/"), p))
 
 # ---------------------------------------------------------------- 비밀 파일
-ENV_NAME = re.compile(r"^\.env(\.[\w.-]+)?$")
+ENV_NAME = re.compile(r"^\.env(\.[\w.*?-]+|[*?]+)?$")  # `.env*` 같은 글롭도
 SAFE_ENV = re.compile(r"^\.env\.(example|sample|template|dist|defaults?)$")
 SSH_DIR = canon(HOME + "/.ssh")
-SECRET_BASENAMES = {".credentials.json", ".zshenv.local", ".pgpass", ".netrc"}
+SECRET_BASENAMES = {".credentials.json", ".zshenv.local", ".zshrc.local", ".pgpass", ".netrc", ".git-credentials", "rclone.conf"}
 
 
 def is_secret_path(p, cwd=""):
@@ -104,6 +104,28 @@ def blank_quotes(s):
                 j += 1
             i = j + 1
             continue
+        i += 1
+    return "".join(out)
+
+
+def blank_comments(s):
+    """따옴표 밖 # 주석을 지운다. 남겨 두면 `# don't …` 의 아포스트로피가 따옴표를 열어 그 뒤 명령이 전부 안 보였다."""
+    out, i, n, q = [], 0, len(s), None
+    while i < n:
+        c = s[i]
+        if c == "\\" and q != "'" and i + 1 < n:
+            out.append(s[i:i + 2])
+            i += 2
+            continue
+        if q:
+            q = None if c == q else q
+        elif c in "'\"":
+            q = c
+        elif c == "#" and (i == 0 or s[i - 1] in " \t\n;&|("):
+            j = s.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        out.append(c)
         i += 1
     return "".join(out)
 
@@ -270,6 +292,10 @@ def words_of(seg):
 RESERVED = {"{", "}", "!", "then", "do", "else", "elif", "if", "while", "until"}
 WRAPPERS = {"sudo", "time", "nohup", "exec", "command", "builtin", "nice", "ionice", "stdbuf", "timeout", "xargs", "env"}
 
+# 값을 따로 받는 래퍼 옵션 — 값을 명령 이름으로 읽으면 `sudo -u root rm -rf /` 가 통과한다
+WRAPPER_ARG_OPTS = {"sudo": ("-u", "-g", "-h", "-p"), "nice": ("-n",), "ionice": ("-c", "-n"),
+                    "timeout": ("-k", "-s"), "xargs": ("-n", "-P", "-I", "-L", "-d")}
+
 
 def head_index(w):
     """환경변수 대입·래퍼를 건너뛴 실제 명령 위치."""
@@ -287,9 +313,9 @@ def head_index(w):
                 # `env cmd` 는 래퍼, 맨 `env` 는 덤프(아래에서 판정)
                 pass
             i += 1
-            while i < len(w) and w[i].startswith("-") and w[i - 1] in ("timeout", "nice", "ionice", "stdbuf", "sudo", "xargs"):
-                i += 1
-            if w[i - 1] == "timeout" and i < len(w) and re.match(r"^\d", w[i]):
+            while i < len(w) and w[i].startswith("-") and t in ("timeout", "nice", "ionice", "stdbuf", "sudo", "xargs"):
+                i += 2 if w[i] in WRAPPER_ARG_OPTS.get(t, ()) else 1
+            if t == "timeout" and i < len(w) and re.match(r"^\d", w[i]):
                 i += 1
             continue
         return i
@@ -379,9 +405,39 @@ def keys_only(w, h):
     return bool(cmd in ("awk", "gawk") and re.search(r"-F\s*['\"]?=", joined) and re.search(r"print\s+\$1\s*\}", joined))
 
 
+# 파일을 쓰기만 하고 내용을 내지 않는 옵션의 값(접속 키, 환경 파일), 검색에서 빼는 이름
+USE_ONLY_OPTS = {"scp": {"-i"}, "sftp": {"-i"}, "rsync": {"-e", "--rsh"}, "curl": {"--netrc-file"}}
+USE_ONLY_ANY = {"--env-file", "--exclude", "--exclude-from"}
+
+
+def not_read(w, h):
+    """명령이 내용을 내보내지 않는 인자 위치: grep 의 패턴, 접속 키, --exclude 값, 스크립트에 넘긴 인자."""
+    if h >= len(w):
+        return set()
+    cmd, skip = os.path.basename(w[h]), set()
+    opts = USE_ONLY_ANY | USE_ONLY_OPTS.get(cmd, set())
+    for i in range(h + 1, len(w)):
+        if w[i - 1] in opts or w[i].split("=", 1)[0] in opts and "=" in w[i]:
+            skip.add(i)
+    if cmd in ("grep", "egrep", "fgrep", "rg"):
+        flagged = [i + 1 for i in range(h + 1, len(w) - 1) if w[i] in ("-e", "--regexp")]
+        takes = {"-f", "--file", "-A", "-B", "-C", "-m", "-g", "--glob", "-t", "--type"}
+        by_opt = any(a.split("=", 1)[0] in ("-f", "--file", "--regexp", "--files") for a in w[h + 1:])
+        pos = [i for i in range(h + 1, len(w)) if not w[i].startswith("-") and w[i - 1] not in takes]
+        skip.update(flagged or ([] if by_opt else pos[:1]))
+    if re.match(r"^(python[\d.]*|node)$", cmd):
+        first = next((i for i in range(h + 1, len(w)) if not w[i].startswith("-") and i not in skip), len(w))
+        if re.search(r"\.(py|[cm]?js|ts)$", w[first] if first < len(w) else ""):
+            skip.update(range(first + 1, len(w)))
+    return skip
+
+
 def secret_tokens(w, cwd):
     toks = []
+    skip = not_read(w, head_index(w))
     for i, t in enumerate(w):
+        if i in skip:
+            continue
         cand = t
         if t.startswith("<") and len(t) > 1:
             cand = t[1:]
@@ -396,8 +452,6 @@ def secret_reason(pipe, cwd, ctx_load=False):
     """파이프라인(단순명령 목록) 하나에서 비밀 파일 내용이 밖으로 나오면 토큰을 돌려준다."""
     for k, seg in enumerate(pipe):
         w = words_of(seg)
-        if not w:
-            continue
         h = head_index(w)
         toks = secret_tokens(w, cwd)
         redirect_in = re.search(r"(^|\s)<\s*(\S+)", blank_quotes(seg))
@@ -450,6 +504,29 @@ def strip_subst(s):
     return "".join(out)
 
 
+DOCKER_ARG_OPTS = {"-e", "--env", "-u", "--user", "-w", "--workdir", "--env-file", "--index", "--detach-keys",
+                   "-f", "--file", "-p", "--project-name", "--project-directory", "--profile", "-c", "--context", "-H", "--host"}
+COMPOSE_CONFIG_SAFE = {"-q", "--quiet", "--services", "--images", "--volumes", "--profiles", "--hash", "--no-interpolate"}
+
+
+def docker_sub(w, h):
+    """(하위 명령, 그 인자). `docker exec`·`docker compose exec`·`docker-compose exec` 는 ("exec", [컨테이너 안 명령])."""
+    if h >= len(w) or os.path.basename(w[h]) not in ("docker", "docker-compose"):
+        return "", []
+    compose, i = os.path.basename(w[h]) == "docker-compose", h + 1
+
+    def skip_opts(i):
+        while i < len(w) and w[i].startswith("-"):
+            i += 2 if w[i] in DOCKER_ARG_OPTS else 1
+        return i
+    i = skip_opts(i)
+    if not compose and w[i:i + 1] == ["compose"]:
+        compose, i = True, skip_opts(i + 1)
+    if w[i:i + 1] == ["exec"]:
+        return "exec", w[skip_opts(i + 1) + 1:]
+    return ("compose " if compose else "") + "".join(w[i:i + 1]), w[i + 1:]
+
+
 def env_dump_reason(pipe):
     """환경변수(불러 쓴 비밀 포함)를 통째로 또는 이름으로 출력."""
     for k, seg in enumerate(pipe):
@@ -475,13 +552,10 @@ def env_dump_reason(pipe):
             return "set -x"
         if cmd in ("declare", "typeset") and any(is_secret_var(a) for a in w[h + 1:] if not a.startswith("-")):
             return "declare -p"
-        if cmd == "docker" and "exec" in w[h + 1:h + 2]:
-            j = h + 2
-            while j < len(w) and w[j].startswith("-"):
-                j += 2 if w[j] in ("-e", "--env", "-u", "--user", "-w", "--workdir", "--env-file") else 1
-            inner = w[j + 1:]
-            if (inner == ["env"] or inner == ["printenv"] or (inner[:1] == ["printenv"] and any(is_secret_var(a) for a in inner[1:]))) and not tail_masked:
-                return "docker exec env"
+        sub, rest = docker_sub(w, h)
+        if sub == "compose config" and not {a.split("=", 1)[0] for a in rest} & COMPOSE_CONFIG_SAFE and not tail_masked \
+                and not any(os.path.basename((words_of(t) or [""])[0]) in ("grep", "rg", "egrep", "yq") for t in pipe[k + 1:]):
+            return "docker compose config: use -q, --services or --no-interpolate"
         if cmd in ("echo", "printf"):
             raw = strip_subst(seg)
             for m in re.finditer(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)([^}]*)\}?", raw):
@@ -742,6 +816,8 @@ def nested_reason(w, cwd, depth, ctx_load=False):
             for call in re.findall(r"(?:\bprint|console\.log|sys\.stdout\.write|pprint)\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)", code):
                 if re.search(r"\bif\b|\bbool\(|\blen\(|\bis\s+(not\s+)?None|\bin\s+os\.environ", call):
                     continue  # 존재·길이만
+                if re.fullmatch(r"\s*(dict\()?(os\.environ|process\.env)\)?\s*", call):
+                    return ("env", call.strip())
                 for nm in re.findall(r"(?:environ\[|getenv\(|environ\.get\(|process\.env\.?\[?)['\"]?([A-Z_][A-Z0-9_]*)", call):
                     if is_secret_var(nm):
                         return ("env", nm)
@@ -764,7 +840,7 @@ def check_bash(cmd, cwd, ctx_load=False, depth=0):
                 return r
         elif kind == "sql" and sql_danger(body):
             return ("danger", SQL_MSG)
-    pipes, inner = split_commands(main_cmd)
+    pipes, inner = split_commands(blank_comments(main_cmd))
     cur = cwd or os.getcwd()
     for pipe in pipes:
         tok = secret_reason(pipe, cur, ctx_load=ctx_load)
@@ -775,8 +851,14 @@ def check_bash(cmd, cwd, ctx_load=False, depth=0):
             return ("env", ev)
         if any(os.path.basename((words_of(sg) or [""])[0]) in SQL_INTERP for sg in pipe[1:]) and sql_danger(" ".join(pipe)):
             return ("danger", SQL_MSG)
-        for seg in pipe:
-            r = nested_reason(words_of(seg), cur, depth, ctx_load)
+        for k, seg in enumerate(pipe):
+            w = words_of(seg)
+            sub, in_box = docker_sub(w, head_index(w))
+            if sub == "exec" and in_box:  # 컨테이너 안 명령도 같은 기준으로 — 뒤 파이프의 가림(cut -f1)도 같이 본다
+                r = check_bash(" | ".join([shlex.join(in_box), *pipe[k + 1:]]), "/", ctx_load, depth + 1)
+                if r:
+                    return r
+            r = nested_reason(w, cur, depth, ctx_load)
             if r:
                 return r
             r = danger_reason(seg, cur)
