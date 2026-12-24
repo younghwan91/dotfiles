@@ -31,7 +31,7 @@ Git follows the same pattern: `git/gitconfig` includes `~/.gitconfig.local` for 
 | `zsh/zshrc`, `zsh/zshenv` | `~/.zshrc`, `~/.zshenv` | All |
 | `zsh/os/*.zsh` | Sourced from `~/.zshrc` | Per-OS |
 | `zsh/p10k.zsh` / `zsh/p10k.darwin.zsh` | `~/.p10k.zsh` | Linux·WSL / macOS (different Nerd Font generations) |
-| `git/gitconfig` | `~/.gitconfig` | All |
+| `git/gitconfig` | Included from `~/.gitconfig`, a real file, so `git config --global` never edits this repo | All |
 | `git/hooks/` | `~/.config/git/hooks` | All |
 | `personal/git/gitconfig`, `allowed-emails`, `blocked-domains` | `~/.config/git/profile.gitconfig`, `~/.config/git/` | `personal` only |
 

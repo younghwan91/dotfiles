@@ -73,8 +73,8 @@ push_sync_after() {
     # 푸시한 쪽의 크론도 바뀌었을 수 있다 — 자기 호스트 크론 파일을 고쳐 푸시한 경우,
     # 상대 PC 만 설치하면 정작 여기는 07:50 까지 옛 크론으로 돈다.
     echo "  ▸ $(hostname -s 2>/dev/null || hostname) cron-install"
-    local out rc
-    out=$("$HOME/git/dotfiles/bin/cron-install" 2>&1); rc=$?
+    local out rc dotfiles; dotfiles=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)
+    out=$("$dotfiles/bin/cron-install" 2>&1); rc=$?
     printf '%s\n' "$out" | sed 's/^/    /'
     [ $rc -eq 0 ] || printf '%s\n' "$out" | tail -n 15 \
       | push_sync_alert warn "push-sync: cron-install failed after pushing $repo (rc=$rc) — the old crontab is still in place"

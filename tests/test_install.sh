@@ -111,6 +111,19 @@ if inst --profile vanilla && [ "$(git config --file "$HOME/.gitconfig.local" use
 fresh; printf '[user]\n\tname = B\n\temail = bak@example.com\n' > "$HOME/.gitconfig.bak"; echo '[core]' > "$HOME/.gitconfig"
 if inst --profile vanilla && [ "$(git config --file "$HOME/.gitconfig.local" user.email)" = bak@example.com ] \
    && grep -q bak@example.com "$HOME/.gitconfig.bak" && ls "$HOME"/.gitconfig.bak.* >/dev/null 2>&1; then ok; else no vanilla_identity_from_bak_and_no_clobber; fi
+# ~/.gitconfig 는 실제 파일 — git config --global 이 이 레포를 고치지 않고, 다시 돌려도 그 값이 남는다. 옛 링크는 바꾼다
+fresh; ln -s "$REPO/git/gitconfig" "$HOME/.gitconfig"; before=$(cat "$REPO/git/gitconfig")
+if inst --profile vanilla && [ ! -L "$HOME/.gitconfig" ] && [ ! -e "$HOME/.gitconfig.bak" ] && git config --global commit.gpgsign true \
+   && inst --profile vanilla && [ "$(git config --global commit.gpgsign)" = true ] && [ "$(git config --global --includes alias.tree)" != "" ] \
+   && [ "$before" = "$(cat "$REPO/git/gitconfig")" ]; then ok; else no gitconfig_real_file; fi
+# 남의 링크(stow 등)도 백업하고 신원을 옮긴다
+fresh; printf '[user]\n\tname = S\n\temail = stow@example.com\n' > "$HOME/mine"; ln -s "$HOME/mine" "$HOME/.gitconfig"; echo x > "$HOME/z"; ln -s "$HOME/z" "$HOME/.zshrc"
+if inst --profile vanilla && points "$HOME/.zshrc.bak" "$HOME/z" && points "$HOME/.gitconfig.bak" "$HOME/mine" \
+   && [ "$(git config --file "$HOME/.gitconfig.local" user.email)" = stow@example.com ]; then ok; else no foreign_links_backed_up; fi
+# personal 레포를 못 받으면 아무것도 바꾸지 않는다
+fresh; echo keep > "$HOME/.gitconfig"
+if ! DOTFILES_PERSONAL="$HOME/p" DOTFILES_PERSONAL_REPO="$HOME/none" inst --profile personal && [ "$(cat "$HOME/.gitconfig")" = keep ] \
+   && [ ! -e "$HOME/.config/dotfiles/profile" ] && [ ! -e "$HOME/.zshrc" ]; then ok; else no failed_personal_changes_nothing; fi
 # 비대화형: 플래그·환경변수로 신원을 준다
 fresh
 if inst --profile vanilla --git-name "Flag Me" --git-email flag@example.com \
@@ -135,6 +148,12 @@ if diff <(sed -n 's/^vscode "\(.*\)"/\1/p' "$REPO/macos/Brewfile" | sort) <(sort
 # ~/.npmrc 는 복사한다 — 링크면 npm login 의 토큰이 공개 레포 파일에 적힌다. 옛 링크는 실물로, 이미 있는 파일은 그대로
 fresh; ln -s "$REPO/npm/npmrc" "$HOME/.npmrc"; inst --profile vanilla
 if [ ! -L "$HOME/.npmrc" ] && cmp -s "$HOME/.npmrc" "$REPO/npm/npmrc" && echo token >> "$HOME/.npmrc" && inst --profile vanilla && grep -q token "$HOME/.npmrc"; then ok; else no npmrc_copied_not_linked; fi
+
+# 다른 폴더·이름으로 clone 해도 zsh 레이어와 repos-doctor 가 그 자리를 쓴다
+fresh; mkdir -p "$HOME/src/mydots"; git -C "$REPO" ls-files -z | (cd "$REPO" && xargs -0 tar c) | tar x -C "$HOME/src/mydots"
+# shellcheck disable=SC2016  # $DOTFILES 는 zsh 가 푼다
+if bash "$HOME/src/mydots/install.sh" --profile vanilla > "$HOME/out.txt" 2>&1 && [ "$(env -u DOTFILES zsh -ic 'echo $DOTFILES' 2>/dev/null | tail -1)" -ef "$HOME/src/mydots" ] \
+   && doc=$("$HOME/src/mydots/bin/repos-doctor" -v "$HOME/none"; :) && grep -q "✓.*/.gitconfig → dotfiles" <<<"$doc" && ! grep -E 'dotfiles 를|링크다' <<<"$doc"; then ok; else no works_from_another_folder; fi
 
 # --shell: Oh My Zsh·p10k·플러그인을 clone 하고(설치 스크립트는 안 돌려 링크한 zshrc 가 그대로), 다시 돌려도 안전
 G=$(mktemp -d); tmps+=("$G")

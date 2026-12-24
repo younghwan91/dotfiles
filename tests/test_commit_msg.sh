@@ -20,4 +20,7 @@ try hangul_subject fail "docs: 리드미 정리"
 try hangul_in_body fail $'docs: reword\n\nThe label "자기 키" was unclear.'
 try kanji fail "docs: 漢字"
 try override ok "docs: 한글" COMMIT_MSG_ALLOW_NON_ENGLISH=1
+# python3 가 없는 최소 서버에서는 검사를 건너뛴다 — 모든 커밋이 막히면 안 된다
+mkdir "$R/nopy"; for b in bash sh env git sed grep cat dirname head cut; do ln -s "$(command -v $b)" "$R/nopy/$b"; done
+try no_python3 ok "plain english" PATH="$R/nopy"
 echo "commit-msg: $pass passed, $fail failed"; [ "$fail" -eq 0 ]

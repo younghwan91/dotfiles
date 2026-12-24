@@ -8,6 +8,7 @@ if [ -x "$LOCAL" ]; then
   "$LOCAL" "$@" || exit $?
 fi
 [ -n "${COMMIT_MSG_ALLOW_NON_ENGLISH:-}" ] && exit 0
+command -v python3 >/dev/null || exit 0  # no python3 (minimal servers): skip the check, do not block every commit
 python3 - "$1" <<'PY'
 import re, sys
 bad = re.compile(r"[ᄀ-ᇿ぀-ヿ㄰-㆏㐀-䶿一-鿿가-힣]")

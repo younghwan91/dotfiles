@@ -31,7 +31,7 @@ git 도 같은 방식이다: `git/gitconfig` 가 자격 증명 도우미용 `~/.
 | `zsh/zshrc`, `zsh/zshenv` | `~/.zshrc`, `~/.zshenv` | 전체 |
 | `zsh/os/*.zsh` | `~/.zshrc` 에서 source | OS 별 |
 | `zsh/p10k.zsh` / `zsh/p10k.darwin.zsh` | `~/.p10k.zsh` | Linux·WSL / macOS (Nerd Font 세대가 다름) |
-| `git/gitconfig` | `~/.gitconfig` | 전체 |
+| `git/gitconfig` | `~/.gitconfig` 가 include 한다 — 실제 파일이라 `git config --global` 이 이 레포를 고치지 않는다 | 전체 |
 | `git/hooks/` | `~/.config/git/hooks` | 전체 |
 | `personal/git/gitconfig`, `allowed-emails`, `blocked-domains` | `~/.config/git/profile.gitconfig`, `~/.config/git/` | personal 만 |
 

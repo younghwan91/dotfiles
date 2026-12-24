@@ -50,8 +50,6 @@ case $profile in
   "") echo "프로필을 모른다 — install.sh --profile vanilla|personal 로 다시 실행" >&2; exit 2 ;;
   *) echo "알 수 없는 프로필: $profile (vanilla | personal)" >&2; exit 2 ;;
 esac
-mkdir -p "$(dirname "$profile_file")"
-echo "$profile" > "$profile_file"
 
 case "$(uname -s)" in
   Darwin) os=darwin ;;
@@ -62,6 +60,32 @@ esac
 if [ -t 1 ]; then B=$'\e[1m' G=$'\e[32m' Y=$'\e[33m' C=$'\e[36m' D=$'\e[2m' R=$'\e[0m'; else B='' G='' Y='' C='' D='' R=''; fi
 echo "${B}${C}▸ dotfiles${R} ${D}os=$os  profile=$profile  repo=${repo/#$HOME/~}${R}"
 
+# personal 레포부터 받는다 — 못 받으면 아무것도 바꾸기 전에 멈춘다. 예전엔 프로필을 저장하고 ~/.gitconfig 를 바꾼 뒤에
+# 실패해, 신원 없이 커밋이 전부 막힌 채로 남았다.
+personal=${DOTFILES_PERSONAL:-$repo/personal}
+if [ "$profile" = personal ] && [ ! -d "$personal" ]; then
+  personal_repo=${DOTFILES_PERSONAL_REPO:-$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#(\.git)?$#-personal\1#')}
+  echo "  ${C}clone${R} $personal_repo → ${personal/#$HOME/~}"
+  # ~/.gitconfig 에는 자격증명 헬퍼가 없을 수 있다(새 PC, 다시 설치) — gh 를 이 레포의 헬퍼로 적어 두면
+  # 비공개 레포를 HTTPS 로 받고 뒤의 pull-all 도 된다(SSH 주소에는 영향 없음).
+  cred=(); command -v gh >/dev/null && cred=(-c 'credential.https://github.com.helper=!gh auth git-credential')
+  git clone -q ${cred[@]+"${cred[@]}"} "$personal_repo" "$personal" || {
+    echo "personal 레포를 clone 못 했다 — 바꾼 것은 없다. 본인의 비공개 레포가 있으면 DOTFILES_PERSONAL_REPO=<url> 로, 없으면 --profile vanilla 로 다시 실행" >&2
+    exit 1; }
+fi
+mkdir -p "$(dirname "$profile_file")"
+echo "$profile" > "$profile_file"
+
+ours() {  # 이 레포나 personal/ 을 가리키는 링크인가 — 남의 링크(stow, 다른 dotfiles)는 실제 파일처럼 백업한다
+  [ -L "$1" ] || return 1
+  case $(readlink "$1") in "$repo"/*|"$personal"/*) return 0 ;; esac
+  return 1
+}
+backup() {
+  # 이미 있는 .bak 은 덮지 않는다 — 두 번째 설치가 첫 백업(원래 신원이 든 ~/.gitconfig 등)을 지울 수 있다
+  local bak="$1.bak"; [ -e "$bak" ] || [ -L "$bak" ] && bak="$1.bak.$(date +%Y%m%d%H%M%S)"
+  mv "$1" "$bak"; echo "  ${Y}백업${R} ${bak/#$HOME/~}"
+}
 link() {  # link <레포 기준 원본 | 절대 경로> <대상>
   local src dst=$2
   case $1 in /*) src=$1 ;; *) src="$repo/$1" ;; esac
@@ -70,13 +94,8 @@ link() {  # link <레포 기준 원본 | 절대 경로> <대상>
   if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then
     echo "  ${D}✓ ${dst/#$HOME/~}${R}"; return
   fi
-  if [ -e "$dst" ] && [ ! -L "$dst" ]; then
-    if cmp -s "$src" "$dst" 2>/dev/null; then rm -rf "$dst"
-    else
-      # 이미 있는 .bak 은 덮지 않는다 — 두 번째 설치가 첫 백업(원래 신원이 든 ~/.gitconfig 등)을 지울 수 있다
-      local bak="$dst.bak"; [ -e "$bak" ] || [ -L "$bak" ] && bak="$dst.bak.$(date +%Y%m%d%H%M%S)"
-      mv "$dst" "$bak"; echo "  ${Y}백업${R} ${bak/#$HOME/~}"
-    fi
+  if [ -e "$dst" ] && ! ours "$dst"; then
+    if [ ! -L "$dst" ] && cmp -s "$src" "$dst" 2>/dev/null; then rm -rf "$dst"; else backup "$dst"; fi
   fi
   ln -sfn "$src" "$dst"
   echo "  ${G}→${R} ${dst/#$HOME/~}"
@@ -100,11 +119,19 @@ else link zsh/p10k.zsh ~/.p10k.zsh; fi
 # dotfiles gitconfig 는 신원을 ~/.gitconfig.local(또는 personal 프로필)에서 읽는다. 아래 "git 신원" 에서 옮긴다.
 old_git_name='' old_git_email=''
 for f in ~/.gitconfig ~/.gitconfig.bak; do
-  [ -f "$f" ] && [ ! -L "$f" ] || continue
+  if [ ! -f "$f" ] || ours "$f"; then continue; fi
   [ -n "$old_git_name" ] || old_git_name=$(git config --file "$f" --includes user.name 2>/dev/null || true)
   [ -n "$old_git_email" ] || old_git_email=$(git config --file "$f" --includes user.email 2>/dev/null || true)
 done
-link git/gitconfig     ~/.gitconfig
+# ~/.gitconfig 는 링크가 아니라 레포 것을 include 하는 실제 파일이다 — 링크면 `git config --global user.email …` 이
+# 이 공개 레포의 추적 파일에 메일을 적는다.
+include_line="path = $repo/git/gitconfig"
+if [ ! -L ~/.gitconfig ] && grep -qxF "	$include_line" ~/.gitconfig 2>/dev/null; then echo "  ${D}✓ ~/.gitconfig${R}"
+else
+  if ours ~/.gitconfig; then rm ~/.gitconfig; elif [ -e ~/.gitconfig ]; then backup ~/.gitconfig; else rm -f ~/.gitconfig; fi
+  printf '# dotfiles 의 install.sh 가 만들었다. 이 PC 만의 설정은 아래에 적거나 git config --global 로.\n[include]\n\t%s\n' "$include_line" > ~/.gitconfig
+  echo "  ${G}→${R} ~/.gitconfig (include git/gitconfig)"
+fi
 link git/hooks         ~/.config/git/hooks
 link git/ignore        ~/.config/git/ignore
 link vim/vimrc  ~/.vimrc
@@ -196,16 +223,6 @@ fi
 
 # ---- 프로필 ----
 # personal: 범용 위에 personal/(별도 비공개 레포) 의 값을 얹는다. vanilla: personal 을 가리키는 링크를 걷어낸다.
-personal=${DOTFILES_PERSONAL:-$repo/personal}
-if [ "$profile" = personal ] && [ ! -d "$personal" ]; then
-  personal_repo=${DOTFILES_PERSONAL_REPO:-$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#(\.git)?$#-personal\1#')}
-  echo "  ${C}clone${R} $personal_repo → ${personal/#$HOME/~}"
-  # 위에서 ~/.gitconfig 를 레포 것으로 바꿔 `gh auth setup-git` 의 헬퍼가 사라졌다 — HTTPS 로 로그인한 새 PC 는
-  # 비공개 레포를 못 받는다. gh 를 이 레포의 헬퍼로 적어 두면 뒤의 pull-all 도 된다(SSH 주소에는 영향 없음).
-  cred=(); command -v gh >/dev/null && cred=(-c 'credential.https://github.com.helper=!gh auth git-credential')
-  git clone -q ${cred[@]+"${cred[@]}"} "$personal_repo" "$personal" \
-    || { echo "personal 레포를 clone 못 했다 — DOTFILES_PERSONAL_REPO=<url> 로 다시 실행" >&2; exit 1; }
-fi
 personal_links=(
   "$personal/git/gitconfig:$HOME/.config/git/profile.gitconfig"
   "$personal/git/allowed-emails:$HOME/.config/git/allowed-emails"
@@ -320,6 +337,7 @@ fi
 echo
 shell_missing && echo "  ${Y}참고${R} zsh·Oh My Zsh·powerlevel10k 중 빠진 게 있다 — install.sh --shell (가볍게) 또는 setup/<os>.sh (전체)"
 command -v git-lfs >/dev/null || echo "  ${Y}참고${R} git-lfs 가 없다 — gitconfig 의 LFS 필터 때문에 LFS 를 쓰는 레포에서 git add 가 실패한다"
+command -v python3 >/dev/null || echo "  ${Y}참고${R} python3 가 없다 — Claude Code 가드와 커밋 메시지 검사가 꺼져 있다. 깔고 install.sh 를 다시"
 for c in jq node; do command -v $c >/dev/null || echo "  ${Y}참고${R} 상태 줄에 $c 가 필요하다"; done
 for f in ~/.zshrc.bak ~/.gitconfig.bak; do
   [ -e "$f" ] && echo "  ${Y}참고${R} ${f/#$HOME/~} 를 확인 — 머신별·비밀 설정은 ${f%.bak}.local 로 옮길 것"

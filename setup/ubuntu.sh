@@ -210,7 +210,7 @@ if [ ! -d "$HOME/git/dotfiles" ]; then
     # 다른 레포면 DOTFILES_REPO=<owner>/<repo>
     gh repo clone "${DOTFILES_REPO:-$(gh api user -q .login)/dotfiles}" "$HOME/git/dotfiles"
 fi
-"$HOME/git/dotfiles/install.sh" ${DOTFILES_PROFILE:+--profile "$DOTFILES_PROFILE"} --claude-md
+"$HOME/git/dotfiles/install.sh" ${DOTFILES_PROFILE:+--profile "$DOTFILES_PROFILE"}
 graphify install --platform claude
 sudo bash "$HOME/git/dotfiles/setup/avahi-restart.sh"   # <호스트>.local 이 OOM 뒤에도 살아 있게
 # sudo: 그냥 chsh 는 비밀번호를 묻고 터미널이 없으면 실패한다.
