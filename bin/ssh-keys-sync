@@ -22,6 +22,10 @@ target=${SSH_KEYS_TARGET:-$HOME/.ssh/authorized_keys}
 gh_keys=$(curl -fsS --max-time 20 "$url") || { echo "ssh-keys-sync: $url 를 못 받음 — 그대로 둔다" >&2; exit 1; }
 gh_keys=$(grep -E '^(ssh-|ecdsa-|sk-)' <<<"$gh_keys" || true)
 [ -n "$gh_keys" ] || { echo "ssh-keys-sync: GitHub 키가 0개 — 잠길 수 있어 그대로 둔다" >&2; exit 1; }
+# 내 PC(personal 프로필)인데 personal 레포가 없으면 거기 적힌 키를 모른다 — 그대로 맞추면 그 키들이 지워진다
+if [ "$(cat "$HOME/.config/dotfiles/profile" 2>/dev/null)" = personal ] && [ ! -d "$personal" ]; then
+  echo "ssh-keys-sync: personal 레포가 없다 ($personal) — 그대로 둔다" >&2; exit 1
+fi
 extra=""; [ -f "$personal/ssh/authorized_keys" ] && extra=$(grep -vE '^[[:space:]]*(#|$)' "$personal/ssh/authorized_keys" || true)
 
 # 키 본문(blob)으로 비교한다 — `from="…" ssh-ed25519 AAAA…` 처럼 옵션이 앞에 붙은 줄은 첫 두 칸이 키가 아니다.

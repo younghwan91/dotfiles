@@ -26,6 +26,10 @@ jobs:
         run: bash tests/test_cron_install.sh
       - name: install profiles
         run: bash tests/test_install.sh
+      - name: settings merge
+        run: bash tests/test_merge_settings.sh
+      - name: push sync alerts
+        run: bash tests/test_push_sync.sh
       - name: status line
         run: bash tests/test_statusline.sh
       - name: shellcheck

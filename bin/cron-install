@@ -52,8 +52,13 @@ def is_linked_worktree(path: Path) -> bool:
 
 
 def read_crontab() -> str:
-    r = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
-    return r.stdout if r.returncode == 0 else ""  # "no crontab for user" → 빈 값
+    r = subprocess.run(["crontab", "-l"], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
+    if r.returncode == 0:
+        return r.stdout
+    if "no crontab" in r.stderr.lower():
+        return ""
+    # 다른 실패를 빈 crontab 으로 읽으면 손으로 적은 줄과 옛 블록을 모두 지우고 빈 백업을 남긴다
+    raise SystemExit(f"⛔ cron-install: crontab -l 실패, 아무것도 바꾸지 않음: {r.stderr.strip()}")
 
 
 def split_blocks(text: str) -> tuple[list[str], dict[str, list[str]]]:

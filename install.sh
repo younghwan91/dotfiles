@@ -119,7 +119,8 @@ if [ "$with_claude_md" = 1 ] || [ "$profile" = personal ]; then link claude/CLAU
 # 되돌릴 수 없는 명령을 막는다. settings.json 에는 statusLine, PreToolUse 항목, permissions.deny 만 병합한다.
 link claude/hooks/guard.py ~/.claude/hooks/guard.py
 if command -v python3 >/dev/null; then
-  python3 "$repo/claude/merge_settings.py" "$HOME/.claude/settings.json" --statusline
+  python3 "$repo/claude/merge_settings.py" "$HOME/.claude/settings.json" --statusline \
+    || echo "  ${Y}참고${R} Claude Code 설정에 가드 훅을 못 넣었다 — 위 메시지를 보고 고친 뒤 install.sh 를 다시"
 fi
 
 # Orca 에이전트 스킬(orca-cli, orchestration, computer-use)을 ~/.agents/skills 에 깔고 Claude Code 에 링크한다.
@@ -262,7 +263,7 @@ fi
 # ---- 셸 (--shell): zsh 설정만 링크하고 바이너리·프레임워크가 없으면 프롬프트가 안 뜬다 ----
 # setup/<os>.sh 는 앱·패키지까지 깔아 무겁다. 여기는 zshrc 가 기대하는 것만: zsh, Oh My Zsh, p10k, 플러그인 2개.
 shell_missing() {
-  ! command -v zsh >/dev/null || [ ! -d ~/.oh-my-zsh ] || [ ! -d ~/.oh-my-zsh/custom/themes/powerlevel10k ] \
+  ! command -v zsh >/dev/null || [ ! -f ~/.oh-my-zsh/oh-my-zsh.sh ] || [ ! -d ~/.oh-my-zsh/custom/themes/powerlevel10k ] \
     || [ ! -d ~/.oh-my-zsh/custom/plugins/zsh-autosuggestions ] || [ ! -d ~/.oh-my-zsh/custom/plugins/zsh-syntax-highlighting ]
 }
 if [ "$with_shell" = 0 ] && [ -t 0 ] && [ -t 1 ] && shell_missing; then
@@ -287,10 +288,17 @@ if [ "$with_shell" = 1 ]; then
               "zsh-users/zsh-autosuggestions:$zc/plugins/zsh-autosuggestions" \
               "zsh-users/zsh-syntax-highlighting:$zc/plugins/zsh-syntax-highlighting"; do
     src=${pair%%:*} dst=${pair#*:}
+    # Oh My Zsh 받기가 한 번 실패하면 테마·플러그인만 든 ~/.oh-my-zsh 가 남아, 다시 돌려도 있는 것으로 봤다
+    if [ "$dst" = "$HOME/.oh-my-zsh" ] && [ -d "$dst" ] && [ ! -f "$dst/oh-my-zsh.sh" ]; then
+      bak="$dst.bak.$(date +%Y%m%d%H%M%S)"; mv "$dst" "$bak"; echo "  ${Y}백업${R} ${bak/#$HOME/~} (Oh My Zsh 본체가 없다)"
+    fi
     [ -d "$dst" ] && { echo "  ${D}✓ ${dst/#$HOME/~}${R}"; continue; }
     # Oh My Zsh 공식 설치 스크립트는 ~/.zshrc 를 템플릿으로 바꾸려 든다 — clone 만 하면 링크한 zshrc 가 그대로다
     if git clone -q --depth=1 "$gh_base/$src" "$dst" 2>/dev/null; then echo "  ${G}→${R} ${dst/#$HOME/~}"
-    else echo "  ${Y}참고${R} $src 를 못 받았다 — 네트워크를 확인하고 install.sh --shell 을 다시"; fi
+    else
+      echo "  ${Y}참고${R} $src 를 못 받았다 — 네트워크를 확인하고 install.sh --shell 을 다시"
+      [ "$dst" != "$HOME/.oh-my-zsh" ] || break
+    fi
   done
   if command -v zsh >/dev/null && [ "$(basename "${SHELL:-}")" != zsh ]; then
     echo "  ${Y}참고${R} 로그인 셸이 zsh 가 아니다 — chsh -s \"\$(command -v zsh)\""

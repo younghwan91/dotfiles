@@ -36,5 +36,10 @@ rm "$T/p/ssh/authorized_keys"
 run "file://$T/gh.keys" || no "sync without personal keys failed"
 [ "$(grep -vc '^#' "$T/ak")" = 2 ] || no "wrong keys without personal file"
 
-[ $fail -eq 0 ] && echo "test_ssh_keys_sync: 14/14 pass"
+# 내 PC 인데 personal 레포가 통째로 없으면 건드리지 않는다
+before=$(cat "$T/ak"); k gh3 >> "$T/gh.keys"; mkdir -p "$T/home/.config/dotfiles"; echo personal > "$T/home/.config/dotfiles/profile"
+HOME="$T/home" DOTFILES_PERSONAL="$T/none" run "file://$T/gh.keys" && no "missing personal repo should fail"
+[ "$before" = "$(cat "$T/ak")" ] || no "missing personal repo changed the file"
+
+[ $fail -eq 0 ] && echo "test_ssh_keys_sync: 16/16 pass"
 exit $fail

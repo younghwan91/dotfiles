@@ -75,3 +75,15 @@ if bad:
     sys.exit("FAIL dead_paths: " + repr(bad))
 print("test_cron_install: dead_paths pass")
 PY
+
+# crontab -l 이 "없음" 이 아닌 이유로 실패하면 덮어쓰지 않는다
+# shellcheck disable=SC2016  # $1·$FAKE_CRONTAB 은 가짜 crontab 안에서 풀린다
+printf '#!/bin/sh\n[ "$1" = -l ] && { echo "Temporary failure" >&2; exit 1; }\ncat > "$FAKE_CRONTAB"\n' > "$T/bin/crontab"
+before=$(cat "$FAKE_CRONTAB")
+if PATH="$T/bin:$PATH" python3 "$REPO/bin/cron-install" > "$T/out.txt" 2>&1 || [ "$before" != "$(cat "$FAKE_CRONTAB")" ]; then
+  echo "FAIL cron_install_unreadable_crontab"; exit 1
+fi
+sed -i 's/Temporary failure/no crontab for me/' "$T/bin/crontab"; : > "$FAKE_CRONTAB"
+PATH="$T/bin:$PATH" python3 "$REPO/bin/cron-install" > "$T/out.txt" 2>&1
+if ! grep -q 'managed: dotfiles' "$FAKE_CRONTAB"; then echo "FAIL cron_install_first_crontab"; exit 1; fi
+echo "test_cron_install: unreadable crontab pass"

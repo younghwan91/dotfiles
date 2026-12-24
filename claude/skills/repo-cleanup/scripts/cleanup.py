@@ -301,10 +301,12 @@ def _scan(repo: Repo, path: Path, orca: dict | None, skip: list[str]) -> None:
 
     before = tracked()
     # 좁은 fetch 설정이면 origin/develop 이 낡은 채 남으므로 refspec 을 직접 준다. 태그는 건드리지 않는다
-    git(path, "-c", "fetch.pruneTags=false", "-c", "remote.origin.pruneTags=false", "fetch", "-q", "--prune", "--no-tags",
-        "origin", "+refs/heads/*:refs/remotes/origin/*")
-    for ref in before.keys() - tracked().keys():  # 서버에서 지워진 브랜치 — 여기 남은 ref 가 마지막 사본일 수 있다
-        backup(path, before[ref])
+    try:
+        git(path, "-c", "fetch.pruneTags=false", "-c", "remote.origin.pruneTags=false", "fetch", "-q", "--prune", "--no-tags",
+            "origin", "+refs/heads/*:refs/remotes/origin/*")
+    finally:  # fetch 는 먼저 prune 하고 나중에 실패할 수 있다
+        for ref in before.keys() - tracked().keys():  # 서버에서 지워진 브랜치 — 여기 남은 ref 가 마지막 사본일 수 있다
+            backup(path, before[ref])
     head = run(["git", "ls-remote", "--symref", "origin", "HEAD"], path).stdout
     default = head.split("refs/heads/", 1)[1].split()[0] if "refs/heads/" in head else ""
     with ThreadPoolExecutor(3) as ex:

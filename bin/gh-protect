@@ -13,16 +13,20 @@ rules='{"name":"main via PR","target":"branch","enforcement":"active",
  "rules":[{"type":"deletion"},{"type":"non_fast_forward"},
   {"type":"pull_request","parameters":{"required_approving_review_count":0,"dismiss_stale_reviews_on_push":false,
    "require_code_owner_review":false,"require_last_push_approval":false,"required_review_thread_resolution":false}}]}'
+# 목록을 먼저 받는다 — 프로세스 치환으로 읽으면 gh 가 실패해도 "공개 레포 0개" 로 성공했다
+repos=$(gh repo list "$owner" -L 1000 --visibility public --json name,isFork,isArchived \
+          -q '.[]|select((.isFork or .isArchived)|not)|.name')
 missing=0 added=0 total=0
 while read -r repo; do
+  [ -n "$repo" ] || continue
   total=$((total + 1))
   have=$(gh api "repos/$owner/$repo/rulesets" -q '[.[]|select(.name=="main via PR")]|length')
   [ "$have" -gt 0 ] && continue
   missing=$((missing + 1))
   if [ $check = 1 ]; then echo "✗ $owner/$repo: main via PR 없음"
-  else gh api -X POST "repos/$owner/$repo/rulesets" --input - <<<"$rules" >/dev/null && added=$((added + 1)) && echo "→ $owner/$repo: main via PR"; fi
-done < <(gh repo list "$owner" -L 1000 --visibility public --json name,isFork,isArchived \
-           -q '.[]|select((.isFork or .isArchived)|not)|.name')
+  elif gh api -X POST "repos/$owner/$repo/rulesets" --input - <<<"$rules" >/dev/null; then
+    added=$((added + 1)); echo "→ $owner/$repo: main via PR"
+  else echo "✗ $owner/$repo: main via PR 를 못 걸었다" >&2; fi
+done <<<"$repos"
 echo "gh-protect: 공개 레포 ${total}개, 빠진 것 ${missing}개$([ $check = 0 ] && echo ", 건 것 ${added}개")"
-[ $check = 1 ] && [ $missing -gt 0 ] && exit 1
-exit 0
+[ "$missing" -eq "$added" ]

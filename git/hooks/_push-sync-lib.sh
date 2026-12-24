@@ -73,20 +73,25 @@ push_sync_after() {
     # 푸시한 쪽의 크론도 바뀌었을 수 있다 — 자기 호스트 크론 파일을 고쳐 푸시한 경우,
     # 상대 PC 만 설치하면 정작 여기는 07:50 까지 옛 크론으로 돈다.
     echo "  ▸ $(hostname -s 2>/dev/null || hostname) cron-install"
-    "$HOME/git/dotfiles/bin/cron-install" 2>&1 | sed 's/^/    /'
+    local out rc
+    out=$("$HOME/git/dotfiles/bin/cron-install" 2>&1); rc=$?
+    printf '%s\n' "$out" | sed 's/^/    /'
+    [ $rc -eq 0 ] || printf '%s\n' "$out" | tail -n 15 \
+      | push_sync_alert warn "push-sync: cron-install failed after pushing $repo (rc=$rc) — the old crontab is still in place"
     # 상대 PC 의 pull 정책은 그 PC 가 정한다: ~/.gitconfig.local 의 `sync.pullFlags`
     # (예: --ci-gate — GitHub 체크가 초록인 커밋만 받는다).
     # --ci-gate 로 보류되면 pull-all 이 1 로 끝난다. 체크가 아직 도는 중일 수 있으니
     # 60초 간격으로 최대 10분까지 다시 시도한다. pull 이 어떻게 끝났든 cron-install 은
-    # 돌린다(받은 레포가 있으면 설치할 게 있을 수 있다) — 종료코드는 pull-all 의 것을 유지.
+    # 돌린다(받은 레포가 있으면 설치할 게 있을 수 있다) — 종료코드는 pull-all 의 것, 그게 0 이면 cron-install 의 것.
     local p
     for p in $peers; do
       echo "  ▸ $p"
-      local try out rc
+      local try
       for try in $(seq 1 10); do
         out=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$p" \
           'f=$(git config --get sync.pullFlags); NO_COLOR=1 "$HOME/git/dotfiles/bin/pull-all" $f; rc=$?;
-           "$HOME/git/dotfiles/bin/cron-install" 2>&1 | sed "s/^/  /"; exit $rc' 2>&1)
+           out=$("$HOME/git/dotfiles/bin/cron-install" 2>&1); crc=$?; printf "%s\n" "$out" | sed "s/^/  /";
+           [ $rc -eq 0 ] && rc=$crc; exit $rc' 2>&1)
         rc=$?
         [ "$try" -gt 1 ] && echo "    (retry $try)"
         printf '%s\n' "$out" | sed 's/^/    /'
@@ -96,7 +101,7 @@ push_sync_after() {
       done
       if [ "$rc" -ne 0 ]; then
         printf '%s\n' "$out" | tail -n 15 \
-          | push_sync_alert warn "push-sync: $p failed to pull $repo (rc=$rc) — one of ⏸ held / ✗ / unreachable"
+          | push_sync_alert warn "push-sync: $p failed to sync $repo (rc=$rc) — one of ⏸ held / ✗ / unreachable / cron-install"
       fi
     done
   ) >>"$log" 2>&1 </dev/null &

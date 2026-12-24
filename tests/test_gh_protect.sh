@@ -9,9 +9,9 @@ cat > "$T/bin/gh" <<'SH'
 S=$GH_STATE
 case "$*" in
   "api user -q .login") echo me ;;
-  "repo list me"*) printf 'a\nb\n' ;;
+  "repo list me"*) [ ! -f "$S/list-fails" ] || exit 1; printf 'a\nb\n' ;;
   "api repos/me/"*"/rulesets -q"*) r=${2#repos/me/}; r=${r%/rulesets}; [ -f "$S/has-$r" ] && echo 1 || echo 0 ;;
-  "api -X POST repos/me/"*"/rulesets --input -") r=${4#repos/me/}; r=${r%/rulesets}; cat >/dev/null; touch "$S/has-$r"; echo "{}" >> "$S/posts" ;;
+  "api -X POST repos/me/"*"/rulesets --input -") [ ! -f "$S/post-fails" ] || { cat >/dev/null; exit 1; }; r=${4#repos/me/}; r=${r%/rulesets}; cat >/dev/null; touch "$S/has-$r"; echo "{}" >> "$S/posts" ;;
   *) echo "unexpected gh $*" >&2; exit 9 ;;
 esac
 SH
@@ -28,5 +28,9 @@ grep -q "me/b" <<<"$out" || no "check did not name b"
 "$REPO/bin/gh-protect" >/dev/null 2>&1; [ "$(wc -l < "$T/state/posts")" = 1 ] || no "second run posted again"
 "$REPO/bin/gh-protect" --check >/dev/null 2>&1 || no "check should pass after apply"
 
-[ $fail -eq 0 ] && echo "test_gh_protect: 7/7 pass"
+# GitHub 호출 실패를 "빠진 것 0개" 로 보고하지 않는다
+touch "$T/state/list-fails"; "$REPO/bin/gh-protect" >/dev/null 2>&1 && no "list failure should fail"
+rm "$T/state/list-fails" "$T/state/has-b"; touch "$T/state/post-fails"; "$REPO/bin/gh-protect" >/dev/null 2>&1 && no "POST failure should fail"
+
+[ $fail -eq 0 ] && echo "test_gh_protect: 9/9 pass"
 exit $fail
