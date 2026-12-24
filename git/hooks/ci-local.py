@@ -19,6 +19,8 @@ ci.yml 과 어긋난다. 원본을 읽으면 CI 를 고치는 순간 로컬도 �
 
 로컬에서 흉내내지 않는 것(건너뛰었다고 출력한다):
 - `services:` 가 필요한 잡(Postgres·Redis 통합 테스트)
+- `runs-on:` 이 Windows·macOS 인 잡, `shell:` 이 bash·sh 가 아닌 스텝
+- `if:` 를 판정할 수 없고 github·secrets 등 원격 문맥을 보는 잡·스텝(배포·게시를 로컬에서 실행하지 않는다)
 - `uses:` 액션 (pre-commit/action 만 `pre-commit run --all-files` 로 대체)
 - `uv build` 와 같은 잡에서 그 뒤에 오는 스텝(빌드 산출물을 쓴다), 해석할 수 없는 `${{ }}` 식이 남은 스텝
 - 매트릭스는 파이썬 한 버전만 (3.12 가 있으면 3.12, 없으면 가장 높은 버전)
@@ -106,13 +108,17 @@ IF_CMP = re.compile(r"^([\w.-]+)\s*(==|!=)\s*'([^']*)'$")
 
 
 def eval_if(expr: object, ctx: dict[str, str], outputs: dict[str, dict[str, str]]) -> bool | None:
-    """`if:` 를 판정한다. `<문맥> ==/!= '값'` 한 개만 안다 — 모르는 식은 None(예전처럼 돈다)."""
+    """`if:` 를 판정한다. `<문맥> ==/!= '값'` 한 개와 failure()·cancelled() 만 안다 — 모르는 식은 None
+    (remote_only 가 아니면 돈다)."""
     if expr is None:
         return True
     text = str(expr).strip()
     inner = EXPR.fullmatch(text)
     if inner:
         text = inner.group(1).strip()
+    # 실패했을 때만 도는 스텝 — 로컬에서는 첫 실패에 잡이 멈추므로 돌 일이 없다
+    if "||" not in text and any(p.strip() in ("failure()", "cancelled()") for p in text.split("&&")):
+        return False
     m = IF_CMP.match(text)
     if not m:
         return None
@@ -128,6 +134,36 @@ def eval_if(expr: object, ctx: dict[str, str], outputs: dict[str, dict[str, str]
     else:
         return None
     return (got == want) if op == "==" else (got != want)
+
+
+REMOTE_CTX = re.compile(r"\b(github|secrets|vars|needs|inputs)\.")
+
+
+def remote_only(expr: object) -> bool:
+    """판정 못 한 `if:` 가 원격 문맥을 보는가. `github.ref == 'refs/heads/main' && …` 로 지키는 배포 스텝이
+    아무 브랜치의 푸시에서나 로컬로 실행됐다 — 모르면 돌리지 않는다."""
+    return bool(REMOTE_CTX.search(str(expr)))
+
+
+def job_skip_reason(job: dict) -> str | None:
+    """이 머신에서 흉내 낼 수 없는 잡이면 이유, 아니면 None."""
+    if job.get("services"):
+        return "needs services"
+    runs_on = job.get("runs-on")
+    if isinstance(runs_on, dict):
+        runs_on = runs_on.get("labels")
+    for label in runs_on if isinstance(runs_on, list) else [runs_on]:
+        if re.match(r"(windows|macos)\b", str(label or ""), re.I):
+            return f"runs-on: {label}"
+    return None
+
+
+def run_setting(key: str, step: dict, job: dict, wf: dict) -> str | None:
+    """스텝의 `shell`·`working-directory`. 스텝에 없으면 잡, 워크플로의 `defaults.run` 순으로 본다."""
+    for src in (step, *(((x.get("defaults") or {}).get("run") or {}) for x in (job, wf))):
+        if src.get(key):
+            return str(src[key])
+    return None
 
 
 def read_outputs(path: Path) -> dict[str, str]:
@@ -152,8 +188,22 @@ def runner_env(base: Path, wt: Path, step: int) -> dict[str, str]:
         "GITHUB_WORKSPACE": str(wt),
         "GITHUB_OUTPUT": str(out),
         "GITHUB_ENV": str(files / "env"),
+        "GITHUB_PATH": str(files / "path"),
         "GITHUB_STEP_SUMMARY": str(files / "summary"),
     }
+
+
+def carried_env(base: Path, path: str) -> dict[str, str]:
+    """같은 잡의 앞 스텝이 $GITHUB_ENV·$GITHUB_PATH 에 쓴 것 — 러너처럼 다음 스텝에 넘긴다."""
+    files = base / "runner-files"
+    env = read_outputs(files / "env")
+    try:
+        added = [p for p in (files / "path").read_text(errors="replace").splitlines() if p.strip()]
+    except OSError:
+        added = []
+    if added:
+        env["PATH"] = ":".join([*reversed(added), path])
+    return env
 
 
 def default_branch(top: Path) -> str:
@@ -182,11 +232,13 @@ def translate(script: str) -> str | None:
     out = []
     for line in script.splitlines():
         s = line.strip()
-        if re.search(r"pip install (--upgrade|-U) pip\b", s):
+        if re.fullmatch(r"(python[\d.]* -m )?pip install (--upgrade|-U) pip", s):
             continue
         if re.match(r"uv python install\b", s) or re.match(r"uv build\b", s):
             continue
-        line = re.sub(r"(python -m )?\bpip install\b", "uv pip install --upgrade", line)
+        line, n = re.subn(r"(uv |python[\d.]* -m )?\bpip install\b", "uv pip install --upgrade", line)
+        if n:  # uv 는 같은 플래그가 두 번 오면 거부한다
+            line = re.sub(r"(?<=\s)(?<!install )(--upgrade|-U)\s+", "", line)
         out.append(line)
     body = "\n".join(out).strip()
     return body or None
@@ -332,15 +384,19 @@ def main() -> int:
 
     for job_id, job in (wf.get("jobs") or {}).items():
         label = str(job.get("name") or job_id).replace("${{ matrix.python-version }}", py)
-        if job.get("services"):
-            skipped.append(f"{label} (needs services)")
+        why = job_skip_reason(job)
+        if why:
+            skipped.append(f"{label} ({why})")
             continue
+        for f in ("env", "path"):  # $GITHUB_ENV·$GITHUB_PATH 는 잡마다 새로 시작한다
+            (base / "runner-files" / f).unlink(missing_ok=True)
         raw_env = {**wf_env, **{str(k): str(v) for k, v in (job.get("env") or {}).items()}}
         job_env, ctx = job_context(raw_env, gh_ctx, py)
         # 이 잡에서 `uv build` 를 뺐으면 그 뒤 스텝은 모두 뺀다 — 빌드 뒤 스텝은 dist/ 를 읽는다
         # (twine check dist/*, check_wheel.sh dist). 산출물 없이 돌려 푸시를 막았다(2026-12-20).
         build_dropped = False
-        if eval_if(job.get("if"), ctx, {}) is False:
+        job_if = eval_if(job.get("if"), ctx, {})
+        if job_if is False or (job_if is None and remote_only(job.get("if"))):
             skipped.append(f"{label} (if: {job.get('if')})")
             continue
         outputs: dict[str, dict[str, str]] = {}
@@ -371,7 +427,15 @@ def main() -> int:
                 if script is None:
                     continue
 
-            if eval_if(st.get("if"), ctx, outputs) is False:
+            step_if = eval_if(st.get("if"), ctx, outputs)
+            if step_if is False:
+                continue
+            if step_if is None and remote_only(st.get("if")):
+                skipped.append(f"{label} › {name} (if: {st.get('if')})")
+                continue
+            shell = run_setting("shell", st, job, wf) or "bash"
+            if not uses and shell.split()[0] not in ("bash", "sh"):
+                skipped.append(f"{label} › {name} (shell: {shell})")
                 continue
             st_env = resolve_env(st.get("env") or {}, ctx)
             if st_env is None:
@@ -388,8 +452,8 @@ def main() -> int:
 
             step_no += 1
             runner = runner_env(base, wt, step_no)
-            step_env = {**base_env, **runner, **job_env, **st_env}
-            cwd = wt / st["working-directory"] if st.get("working-directory") else wt
+            step_env = {**base_env, **runner, **job_env, **carried_env(base, base_env["PATH"]), **st_env}
+            cwd = wt / (run_setting("working-directory", st, job, wf) or ".")
             log = logdir / f"{job_id}-{i}.log"
             t0 = time.time()
             with open(log, "w") as fh:

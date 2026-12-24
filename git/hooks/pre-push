@@ -2,8 +2,11 @@
 set -euo pipefail
 # 레포 훅 경로를 --git-path 로 찾으면 core.hooksPath 때문에 자기 자신이 나온다 — pre-commit 주석 참고
 LOCAL="$(git rev-parse --path-format=absolute --git-common-dir)/hooks/pre-push"
+# ref 목록(stdin)을 먼저 받아 두고 레포 훅에는 사본을 준다 — git-lfs 처럼 stdin 을 읽는 레포 훅이 있으면
+# 아래 루프가 빈 입력을 받아 신원·도메인·CI 검사가 통째로 조용히 빠졌다.
+refs=$(cat)
 if [ -x "$LOCAL" ]; then
-  "$LOCAL" "$@" || exit $?
+  "$LOCAL" "$@" < <(printf '%s' "${refs:+$refs$'\n'}") || exit $?
 fi
 # shellcheck source=git/hooks/_identity-lib.sh
 . "$(dirname "$0")/_identity-lib.sh"
@@ -14,8 +17,11 @@ z=0000000000000000000000000000000000000000
 shas=()
 synced=()   # 푸시한 브랜치의 "원격ref sha" 쌍 — 끝에서 다른 PC 동기화에 쓴다
 while read -r _lref lsha rref rsha; do
+  [ -n "$lsha" ] || continue                          # 빈 목록
   [ "$lsha" = "$z" ] && continue                      # 삭제 푸시
-  if [ "$rsha" = "$z" ]; then range=("$lsha" --not --remotes); else range=("$rsha..$lsha"); fi
+  # 새 브랜치, 또는 원격 끝이 이 클론에 없는 커밋(fetch 안 하고 강제 푸시) — 후자는 rsha..lsha 가 실패해
+  # 검사할 커밋이 0개로 읽혔다
+  if [ "$rsha" = "$z" ] || ! git cat-file -e "$rsha^{commit}" 2>/dev/null; then range=("$lsha" --not --remotes); else range=("$rsha..$lsha"); fi
   if [ $check_ids = 1 ]; then
     while IFS='|' read -r sha ae ce; do
       [ -z "$sha" ] && continue
@@ -34,7 +40,7 @@ while read -r _lref lsha rref rsha; do
   # 로컬 ref 가 아니라 **원격 ref** 로 판정한다: `git push origin HEAD:main` 이면 로컬 ref 가
   # `HEAD` 로 넘어와 refs/heads/* 조건을 빠져나갔다(2026-09-15, 세 레포가 검사 없이 올라감).
   case "$rref" in refs/heads/*) shas+=("$lsha"); synced+=("$rref" "$lsha") ;; esac
-done
+done <<<"$refs"
 
 # 그 레포의 .github/workflows/ci.yml 을 푸시할 커밋 기준으로 로컬에서 돌린다.
 # CI 가 없는 레포는 ci-local 이 바로 0 으로 끝난다.

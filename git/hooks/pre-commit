@@ -7,7 +7,8 @@ set -euo pipefail
 # (그래서 레포 pre-commit 이 로컬에선 안 돌고 CI 에서만 터진 적이 있다).
 # .git/hooks 는 --git-common-dir 기준으로 직접 짚는다.
 LOCAL="$(git rev-parse --path-format=absolute --git-common-dir)/hooks/pre-commit"
-if [ -f "$(git rev-parse --show-toplevel)/.pre-commit-config.yaml" ]; then
+has_config=0; [ -f "$(git rev-parse --show-toplevel)/.pre-commit-config.yaml" ] && has_config=1
+if [ $has_config = 1 ] && command -v uvx >/dev/null; then
   # pre-commit 프레임워크 레포는 설치된 훅 스크립트 대신 uvx 로 직접 돌린다.
   # `pre-commit install` 이 박아둔 INSTALL_PYTHON 은 venv·uv tool 을 지우면 죽은 경로가
   # 된다(없는 uv tool 파이썬을 가리켜 "pre-commit not found").
@@ -17,6 +18,8 @@ if [ -f "$(git rev-parse --show-toplevel)/.pre-commit-config.yaml" ]; then
   fi
 elif [ -x "$LOCAL" ]; then
   "$LOCAL" "$@" || exit $?
+elif [ $has_config = 1 ]; then
+  echo "pre-commit: uvx not found, .pre-commit-config.yaml checks skipped (install uv)" >&2
 fi
 # shellcheck source=git/hooks/_identity-lib.sh
 . "$(dirname "$0")/_identity-lib.sh"
