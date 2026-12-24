@@ -129,6 +129,10 @@ for c in systemctl orca-ide orca; do printf '#!/bin/sh\nexit 1\n' > "$HOME/stub/
 if (unset INSTALL_SKIP_SERVICES; export PATH="$HOME/stub:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.file:///nonexistent/.insteadOf GIT_CONFIG_VALUE_0=https://github.com/
     inst --profile personal) && points "$HOME/.config/git/allowed-emails" "$P/git/allowed-emails" && grep -q 'Orca 스킬 설치 실패' "$HOME/out.txt"; then ok; else no optional_services_do_not_abort; fi
 
+# ~/.npmrc 는 복사한다 — 링크면 npm login 의 토큰이 공개 레포 파일에 적힌다. 옛 링크는 실물로, 이미 있는 파일은 그대로
+fresh; ln -s "$REPO/npm/npmrc" "$HOME/.npmrc"; inst --profile vanilla
+if [ ! -L "$HOME/.npmrc" ] && cmp -s "$HOME/.npmrc" "$REPO/npm/npmrc" && echo token >> "$HOME/.npmrc" && inst --profile vanilla && grep -q token "$HOME/.npmrc"; then ok; else no npmrc_copied_not_linked; fi
+
 # --shell: Oh My Zsh·p10k·플러그인을 clone 하고(설치 스크립트는 안 돌려 링크한 zshrc 가 그대로), 다시 돌려도 안전
 G=$(mktemp -d); tmps+=("$G")
 for r in ohmyzsh/ohmyzsh romkatv/powerlevel10k zsh-users/zsh-autosuggestions zsh-users/zsh-syntax-highlighting; do

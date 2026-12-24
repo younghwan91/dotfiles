@@ -1,10 +1,2 @@
-# 보안 설정
-ignore-scripts=false
-audit=true
+# install.sh 가 ~/.npmrc 로 복사한다(링크가 아니다 — npm login 이 토큰을 ~/.npmrc 에 적는다)
 fund=false
-
-# HTTPS 만 사용
-registry=https://registry.npmjs.org/
-
-# 패키지 무결성 고정
-package-lock=true

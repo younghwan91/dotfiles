@@ -108,7 +108,12 @@ link git/gitconfig     ~/.gitconfig
 link git/hooks         ~/.config/git/hooks
 link git/ignore        ~/.config/git/ignore
 link vim/vimrc  ~/.vimrc
-link npm/npmrc  ~/.npmrc
+# npm login 은 ~/.npmrc 에 토큰을 적는다 — 링크면 이 공개 레포의 추적 파일에 들어간다. 없을 때만 복사하고, 옛 링크는 실물로 바꾼다.
+if [ "$(readlink ~/.npmrc 2>/dev/null)" = "$repo/npm/npmrc" ]; then
+  rm ~/.npmrc; cp "$repo/npm/npmrc" ~/.npmrc; chmod 600 ~/.npmrc; echo "  ${G}→${R} ~/.npmrc (링크 → 복사)"
+elif [ ! -e ~/.npmrc ] && [ ! -L ~/.npmrc ]; then
+  cp "$repo/npm/npmrc" ~/.npmrc; chmod 600 ~/.npmrc; echo "  ${G}→${R} ~/.npmrc"
+fi
 
 # Claude Code 상태 줄 — settings.json 의 statusLine 키만 건드린다.
 link claude/hud/statusline.sh ~/.claude/hud/statusline.sh
@@ -165,7 +170,10 @@ fi
 if [ "$os" = darwin ]; then
   link macos/karabiner.json          ~/.config/karabiner/karabiner.json
   link macos/vscode/settings.json    "$HOME/Library/Application Support/Code/User/settings.json"
-  if [ $with_brew = 1 ] && command -v brew >/dev/null; then brew bundle --file "$repo/macos/Brewfile"; fi
+  if [ $with_brew = 1 ] && command -v brew >/dev/null; then
+    # 하나라도 실패하면(App Store 로그인 안 함 등) 1 로 끝난다 — 나머지 설치는 계속한다
+    brew bundle --file "$repo/macos/Brewfile" || echo "  ${Y}참고${R} brew bundle 에서 실패한 항목이 있다 — 위 출력을 보고 다시: brew bundle --file $repo/macos/Brewfile"
+  fi
 fi
 
 # ---- Linux: Google Drive 마운트 (사용자 서비스. gdrive 리모트가 생긴 뒤에만 켠다) ----
@@ -311,6 +319,7 @@ fi
 # ---- 점검 ----
 echo
 shell_missing && echo "  ${Y}참고${R} zsh·Oh My Zsh·powerlevel10k 중 빠진 게 있다 — install.sh --shell (가볍게) 또는 setup/<os>.sh (전체)"
+command -v git-lfs >/dev/null || echo "  ${Y}참고${R} git-lfs 가 없다 — gitconfig 의 LFS 필터 때문에 LFS 를 쓰는 레포에서 git add 가 실패한다"
 for c in jq node; do command -v $c >/dev/null || echo "  ${Y}참고${R} 상태 줄에 $c 가 필요하다"; done
 for f in ~/.zshrc.bak ~/.gitconfig.bak; do
   [ -e "$f" ] && echo "  ${Y}참고${R} ${f/#$HOME/~} 를 확인 — 머신별·비밀 설정은 ${f%.bak}.local 로 옮길 것"

@@ -47,7 +47,11 @@ echo "📦 시스템 패키지 설치 중..."
 sudo_apt update && sudo_apt upgrade -y
 sudo_apt install -y build-essential curl git wget software-properties-common \
     libssl-dev zsh dos2unix openssh-server ufw \
-    htop tmux ncdu jq tldr tree rsync vim git-lfs bat lsd fuse3
+    jq rsync vim git-lfs fuse3
+# 있으면 좋은 것은 하나씩 — Ubuntu 버전마다 없는 게 있고(tldr 는 26.04, lsd 는 22.04), 한 줄에 섞으면 전체가 멈췄다
+for p in htop tmux ncdu tldr tree bat lsd universal-ctags; do
+    sudo_apt install -y "$p" || echo "ℹ️  $p 는 이 Ubuntu 에 없어 건너뜁니다."
+done
 
 # GitHub CLI
 if ! command -v gh &> /dev/null; then
@@ -132,7 +136,8 @@ if command -v gnome-terminal &> /dev/null; then
     # Fira Code 는 macos/vscode/settings.json 의 편집기 글꼴이다.
     if ! command -v code &> /dev/null; then
         code_deb=$(mktemp --suffix=.deb)
-        curl -fsSL -o "$code_deb" "https://update.code.visualstudio.com/latest/linux-deb-$(dpkg --print-architecture)/stable"
+        code_arch=$(dpkg --print-architecture); [ "$code_arch" != amd64 ] || code_arch=x64  # Microsoft 의 이름
+        curl -fsSL -o "$code_deb" "https://update.code.visualstudio.com/latest/linux-deb-$code_arch/stable"
         echo "code code/add-microsoft-repo boolean true" | sudo debconf-set-selections
         sudo_apt install -y "$code_deb"
         rm -f "$code_deb"
@@ -150,7 +155,8 @@ if [ -f /etc/nv_tegra_release ]; then
     sudo_apt install -y nvidia-jetpack python3-pip
     # jtop 은 root systemd 서비스가 필요해 시스템 파이썬에 설치한다. pip 휠은 더 이상 그 서비스를
     # 스스로 등록하지 않아서 --install-service 를 따로 돌린다.
-    sudo pip3 install --break-system-packages -U jetson-stats
+    # 환경변수로 준다 — JetPack 6(Ubuntu 22.04)의 pip 22 는 --break-system-packages 를 모른다.
+    sudo env PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install -U jetson-stats
     sudo jtop --install-service
 fi
 

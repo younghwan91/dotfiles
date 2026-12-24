@@ -44,7 +44,8 @@ if _m:
     PUBLIC_LINK = re.compile(r"\[[^\]]*\]\(" + _url + r"\)|" + _url)
 else:
     PUBLIC_LINK = None
-IP = re.compile(r"(?<![\d.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d.])")
+# 앞이 == 이면 패키지 버전이다(actionlint-py==1.7.…)
+IP = re.compile(r"(?<![\d.])(?<!==)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![\d.])")
 
 
 def ip_hits(text):

@@ -31,7 +31,7 @@ echo "📦 시스템 패키지 설치 중..."
 sudo apt update && sudo apt upgrade -y
 sudo apt install -y build-essential curl git wget software-properties-common \
     libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev \
-    ffmpeg libsm6 libxext6 python3-tk zsh dos2unix
+    ffmpeg libsm6 libxext6 python3-tk zsh dos2unix git-lfs
 
 # 4. Python 관리 (uv)
 echo "🐍 'uv' 로 Python 설정 중..."

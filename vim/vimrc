@@ -52,7 +52,6 @@ Plugin 'elzr/vim-json'                        " 더 나은 JSON 구문 강조
 Plugin 'HTML.zip'                             " HTML 약어 확장
 
 " --- 검색 및 필터링 ---
-Plugin 'rking/ag.vim'                         " The Silver Searcher 연동
 Plugin 'Quich-Filter'                         " 버퍼의 줄 필터링
 Plugin 'MultipleSearch'                       " 여러 검색 패턴 동시 강조
 

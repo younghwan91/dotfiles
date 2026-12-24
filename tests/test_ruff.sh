@@ -8,6 +8,8 @@ while IFS= read -r f; do
   case $f in *.py) files+=("$f"); continue ;; esac
   head -1 "$f" | grep -q '^#!.*python' && files+=("$f")
 done < <(git ls-files)
-if command -v ruff >/dev/null; then r=(ruff); elif command -v uvx >/dev/null; then r=(uvx -q ruff); else r=(pipx run ruff); fi
+# 버전 고정 — 이유는 test_shellcheck.sh. 올릴 땐 새 경고를 먼저 고친다.
+PIN=ruff==0.17.8
+if command -v uvx >/dev/null; then r=(uvx -q --from "$PIN" ruff); else r=(pipx run --spec "$PIN" ruff); fi
 "${r[@]}" check "${files[@]}"
 echo "ruff: ${#files[@]} files clean"
