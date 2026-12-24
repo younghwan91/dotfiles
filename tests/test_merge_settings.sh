@@ -8,6 +8,8 @@ q() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(not 
 
 m new.json || no "new file failed"
 q new.json '"guard.py" in str(d["hooks"]["PreToolUse"]) and d["statusLine"]' || no "new file"
+q new.json '{"Bash", "PowerShell", "Read", "Edit", "Write", "MultiEdit", "NotebookEdit", "Grep"} <= set(d["hooks"]["PreToolUse"][0]["matcher"].split("|"))' || no "guard not on every tool"
+q new.json '{"Read(~/.claude/.credentials.json)", "Read(~/.ssh/id_*)", "Read(~/.zshenv.local)", "Read(~/.pgpass)"} <= set(d["permissions"]["deny"])' || no "deny rules missing"
 cp "$T/new.json" "$T/before"; m new.json; cmp -s "$T/new.json" "$T/before" || no "not idempotent"
 [ -e "$T/new.json.bak-dotfiles" ] && no "backup without a change"
 

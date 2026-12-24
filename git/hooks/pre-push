@@ -44,7 +44,7 @@ done <<<"$refs"
 
 # 그 레포의 .github/workflows/ci.yml 을 푸시할 커밋 기준으로 로컬에서 돌린다.
 # CI 가 없는 레포는 ci-local 이 바로 0 으로 끝난다.
-if [ "${#shas[@]}" -gt 0 ] && command -v uv >/dev/null; then
+if [ "${#shas[@]}" -gt 0 ] && [ -z "${SKIP_CI_LOCAL:-}" ] && command -v uv >/dev/null; then
   for sha in $(printf '%s\n' "${shas[@]}" | sort -u); do
     uv run --quiet --script "$(dirname "$0")/ci-local.py" "$sha" </dev/null || exit $?
   done

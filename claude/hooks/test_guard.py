@@ -175,9 +175,10 @@ more = [
  ("DENY", run("Grep", pattern="KEY", glob=".env")),
  ("DENY", run("Read", file_path="/home/user/git/x/.env.prod.local")),
 ]
-bad = 0
+bad_more = 0
 for i,(exp,got) in enumerate(more):
     if exp != got:
-        bad += 1
+        bad_more += 1
         print("FAIL more", i, exp, got)
-print(f"{len(more)-bad}/{len(more)} more pass")
+print(f"{len(more)-bad_more}/{len(more)} more pass")
+sys.exit(1 if bad or bad_more else 0)  # 이게 없어서 FAIL 을 찍고도 CI 는 초록이었다
