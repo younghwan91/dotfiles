@@ -30,15 +30,15 @@ gh repo clone <owner>/dotfiles ~/git/dotfiles
 ~/git/dotfiles/install.sh --profile vanilla     # 또는 personal
 ```
 
-`install.sh`는 셸, Git, Vim, Claude Code 설정을 `~`에 심볼릭 링크로 연결하고 선택한 프로필을 `~/.config/dotfiles/profile`에 저장합니다. `vanilla` 프로필은 범용 기본값만 설치하며, 기존 `~/.gitconfig`의 Git 신원을 `~/.gitconfig.local`로 이어받습니다(없으면 입력받고, 비대화형 설치에서는 `--git-name`/`--git-email`로 지정합니다). 헤드리스 서버에서는 `--shell`을 붙이면 zsh, Oh My Zsh, powerlevel10k까지 설치하며, `--profile personal`을 쓰면 `origin` 옆의 비공개 `personal/` 레포를 함께 클론합니다(`DOTFILES_PERSONAL_REPO`로 경로를 바꿀 수 있습니다).
+`install.sh`는 셸, Git, Vim, Claude Code 설정을 `~`에 심볼릭 링크로 연결하고 선택한 프로필을 `~/.config/dotfiles/profile`에 저장합니다. `vanilla` 프로필은 범용 기본값만 설치하며, 기존 `~/.gitconfig`의 Git 신원을 `~/.gitconfig.local`로 이어받습니다(없으면 입력받고, 비대화형 설치에서는 `--git-name`/`--git-email`로 지정합니다). 헤드리스 서버에서는 `--shell`을 붙이면 zsh, Oh My Zsh, powerlevel10k까지 설치하며, `--profile personal`을 쓰면 `origin` 옆의 비공개 `personal/` 레포를 함께 클론합니다(`DOTFILES_PERSONAL_REPO`로 경로를 바꿀 수 있습니다). 본인의 비공개 레포가 없으면 `vanilla`를 쓰면 됩니다.
 
 새 PC를 처음부터 구성할 때는 OS별 부트스트랩 스크립트를 먼저 실행합니다:
 
 | OS | 부트스트랩 명령 | 설치 및 설정 항목 |
 |---|---|---|
-| macOS | `curl -fsSL https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/macos.sh -o setup.sh && bash setup.sh` | Xcode CLT, Homebrew, gh, uv, Oh My Zsh + p10k, Nerd Font, `install.sh --brew` |
-| Ubuntu | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/ubuntu.sh && bash setup.sh` | apt 패키지, gh, uv, Node (nvm), Oh My Zsh + p10k, 데스크톱 앱, `install.sh --claude-md` |
-| WSL | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/wsl.sh && bash setup.sh` | apt 패키지, uv, Oh My Zsh + p10k, Windows 데스크톱 글꼴, `install.sh` |
+| macOS | `curl -fsSL https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/macos.sh -o setup.sh && DOTFILES_REPO=<owner>/dotfiles bash setup.sh` | Xcode CLT, Homebrew, gh, uv, Oh My Zsh + p10k, Nerd Font, `install.sh --brew` |
+| Ubuntu | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/ubuntu.sh && DOTFILES_REPO=<owner>/dotfiles bash setup.sh` | apt 패키지, gh, uv, Node (nvm), Oh My Zsh + p10k, 데스크톱 앱, `install.sh` |
+| WSL | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/wsl.sh && DOTFILES_REPO=<owner>/dotfiles bash setup.sh` | apt 패키지, uv, Oh My Zsh + p10k, Windows 데스크톱 글꼴, `install.sh` |
 | Windows | `winget install Git.Git` 후 새 터미널에서 레포를 클론하고 `powershell -ExecutionPolicy Bypass -File windows\setup.ps1` | `windows/winget-packages.json` 기반 `winget import`, `windows/install.ps1` |
 
 브라우저 로그인이 필요한 단계(GitHub, SSH 키, Google Drive, Claude Code)는 [setup/MANUAL.md](setup/MANUAL.md)에서 안내합니다.

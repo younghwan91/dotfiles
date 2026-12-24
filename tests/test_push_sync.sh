@@ -4,7 +4,8 @@
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export HOME="$T/home" GIT_CONFIG_NOSYSTEM=1; unset GIT_CONFIG_GLOBAL PUSH_SYNC_SKIP
-mkdir -p "$HOME/git/dotfiles/bin" "$T/bin"
+mkdir -p "$HOME/git/dotfiles/bin" "$HOME/git/dotfiles/git/hooks" "$T/bin"
+cp "$REPO"/git/hooks/_*.sh "$HOME/git/dotfiles/git/hooks/"   # 자기가 든 레포의 cron-install 을 부른다
 printf '#!/bin/sh\nexit 0\n' > "$HOME/git/dotfiles/bin/pull-all"
 printf '#!/bin/sh\nbash -c "$(for a; do :; done; printf %%s "$a")"\n' > "$T/bin/ssh"   # 상대 PC = 같은 임시 HOME
 printf '#!/bin/sh\ncat >/dev/null; echo "$2" >> "%s/alerts"\n' "$T" > "$T/alert"
@@ -16,7 +17,7 @@ run() {  # run <cron-install 종료코드>
   printf '#!/bin/sh\necho cron-says-%s; exit %s\n' "$1" "$1" > "$HOME/git/dotfiles/bin/cron-install"
   chmod +x "$HOME"/git/dotfiles/bin/* "$T/bin/ssh" "$T/alert"; : > "$T/alerts"
   # shellcheck source=git/hooks/_push-sync-lib.sh
-  ( . "$REPO/git/hooks/_push-sync-lib.sh"; disown() { :; }  # 끝까지 기다리려고 작업 목록에 남긴다
+  ( . "$HOME/git/dotfiles/git/hooks/_push-sync-lib.sh"; disown() { :; }  # 끝까지 기다리려고 작업 목록에 남긴다
     push_sync_after "$T/o.git" refs/heads/main "$(git rev-parse HEAD)"; wait )
 }
 fail=0

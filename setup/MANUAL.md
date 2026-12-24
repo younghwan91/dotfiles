@@ -22,7 +22,7 @@ ssh -T git@github.com                             # expect "Hi <your GitHub user
 gh config set git_protocol ssh
 (cd ~/git/dotfiles && slug=$(gh repo view --json nameWithOwner -q .nameWithOwner) && git remote set-url origin "git@github.com:$slug.git")
 ```
-Without this step, pushes fail: `~/.gitconfig` is the repo's file and has no HTTPS credential helper.
+Without this step, pushes fail: the installer's `~/.gitconfig` has no HTTPS credential helper.
 
 ## 3. Google Drive (rclone)
 

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# core.hooksPath replaces .git/hooks, so without this file a repo's own pre-applypatch hook would silently stop running.
+LOCAL="$(git rev-parse --path-format=absolute --git-common-dir)/hooks/pre-applypatch"
+[ -x "$LOCAL" ] || exit 0
+exec "$LOCAL" "$@"

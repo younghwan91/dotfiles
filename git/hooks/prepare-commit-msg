@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# core.hooksPath replaces .git/hooks, so without this file a repo's own prepare-commit-msg hook would silently stop running.
+LOCAL="$(git rev-parse --path-format=absolute --git-common-dir)/hooks/prepare-commit-msg"
+[ -x "$LOCAL" ] || exit 0
+exec "$LOCAL" "$@"

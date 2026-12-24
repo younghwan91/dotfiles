@@ -27,18 +27,18 @@ Symlinked on Unix and copied on Windows, with public defaults separated from pri
 
 ```bash
 gh repo clone <owner>/dotfiles ~/git/dotfiles
-~/git/dotfiles/install.sh --profile vanilla     # or personal
+~/git/dotfiles/install.sh --profile vanilla     # personal needs your own private repo
 ```
 
-`install.sh` symlinks shell, Git, Vim, and Claude Code configs into `~` and saves your profile to `~/.config/dotfiles/profile`. `vanilla` installs general-purpose defaults and carries over the git identity from your existing `~/.gitconfig` into `~/.gitconfig.local` (or prompts; pass `--git-name`/`--git-email` for unattended installs). Add `--shell` to install zsh, Oh My Zsh, and powerlevel10k on a bare server, or `--profile personal` to clone `personal/` alongside `origin` (overridable via `DOTFILES_PERSONAL_REPO`).
+`install.sh` symlinks shell, Git, Vim, and Claude Code configs into `~` and saves your profile to `~/.config/dotfiles/profile`. `vanilla` installs general-purpose defaults and carries over the git identity from your existing `~/.gitconfig` into `~/.gitconfig.local` (or prompts; pass `--git-name`/`--git-email` for unattended installs). Add `--shell` to install zsh, Oh My Zsh, and powerlevel10k on a bare server, or `--profile personal` to add your own private `<repo>-personal` repo from next to `origin` (another location: `DOTFILES_PERSONAL_REPO`). Without such a repo, stay on `vanilla`.
 
 On a fresh machine, run the OS setup script first:
 
 | OS | Bootstrap command | What it sets up |
 |---|---|---|
-| macOS | `curl -fsSL https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/macos.sh -o setup.sh && bash setup.sh` | Xcode CLT, Homebrew, gh, uv, Oh My Zsh + p10k, Nerd Font, `install.sh --brew` |
-| Ubuntu | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/ubuntu.sh && bash setup.sh` | apt packages, gh, uv, Node (nvm), Oh My Zsh + p10k, desktop apps, `install.sh --claude-md` |
-| WSL | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/wsl.sh && bash setup.sh` | apt packages, uv, Oh My Zsh + p10k, Windows desktop fonts, `install.sh` |
+| macOS | `curl -fsSL https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/macos.sh -o setup.sh && DOTFILES_REPO=<owner>/dotfiles bash setup.sh` | Xcode CLT, Homebrew, gh, uv, Oh My Zsh + p10k, Nerd Font, `install.sh --brew` |
+| Ubuntu | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/ubuntu.sh && DOTFILES_REPO=<owner>/dotfiles bash setup.sh` | apt packages, gh, uv, Node (nvm), Oh My Zsh + p10k, desktop apps, `install.sh` |
+| WSL | `wget -qO setup.sh https://raw.githubusercontent.com/<owner>/dotfiles/main/setup/wsl.sh && DOTFILES_REPO=<owner>/dotfiles bash setup.sh` | apt packages, uv, Oh My Zsh + p10k, Windows desktop fonts, `install.sh` |
 | Windows | `winget install Git.Git`, clone the repo from a new terminal, then `powershell -ExecutionPolicy Bypass -File windows\setup.ps1` | `winget import` from `windows/winget-packages.json`, `windows/install.ps1` |
 
 Browser logins (GitHub, SSH keys, Google Drive, Claude Code) are documented in [setup/MANUAL.md](setup/MANUAL.md).

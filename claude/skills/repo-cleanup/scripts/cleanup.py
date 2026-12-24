@@ -454,6 +454,8 @@ def main() -> int:
     paths = [p.expanduser() for p in a.repos]
     if a.all:
         root = Path(os.environ.get("PULL_ALL_ROOT") or Path.home() / "git")
+        if not root.is_dir():
+            ap.error(f"no such folder: {root} - pass repo paths, or set PULL_ALL_ROOT to the folder that holds them")
         paths += sorted(p for p in root.iterdir() if (p / ".git").is_dir())
     cli = orca_cli()
     try:
