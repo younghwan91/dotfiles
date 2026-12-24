@@ -313,7 +313,7 @@ def main() -> int:
     base.mkdir(exist_ok=True)
     # 링크된 워크트리는 .git(common) 을 같이 쓴다 → ci-local/worktree·venv 도 하나뿐이다. 잠금 없이
     # 두 워크트리에서 동시에 푸시하면 서로의 체크아웃을 덮어써 엉뚱한 파일로 테스트가 깨졌다
-    # (2026-10-26 cerebellum, 에이전트 8개 병렬). 프로세스가 끝나면 잠금은 저절로 풀린다.
+    # (2026-10-26, 에이전트 8개 병렬). 프로세스가 끝나면 잠금은 저절로 풀린다.
     import fcntl
     lock = open(base / "lock", "w")  # noqa: SIM115 — 프로세스 수명 동안 쥔다
     try:

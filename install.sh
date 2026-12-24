@@ -192,7 +192,10 @@ personal=${DOTFILES_PERSONAL:-$repo/personal}
 if [ "$profile" = personal ] && [ ! -d "$personal" ]; then
   personal_repo=${DOTFILES_PERSONAL_REPO:-$(git -C "$repo" remote get-url origin 2>/dev/null | sed -E 's#(\.git)?$#-personal\1#')}
   echo "  ${C}clone${R} $personal_repo → ${personal/#$HOME/~}"
-  git clone -q "$personal_repo" "$personal" \
+  # 위에서 ~/.gitconfig 를 레포 것으로 바꿔 `gh auth setup-git` 의 헬퍼가 사라졌다 — HTTPS 로 로그인한 새 PC 는
+  # 비공개 레포를 못 받는다. gh 를 이 레포의 헬퍼로 적어 두면 뒤의 pull-all 도 된다(SSH 주소에는 영향 없음).
+  cred=(); command -v gh >/dev/null && cred=(-c 'credential.https://github.com.helper=!gh auth git-credential')
+  git clone -q ${cred[@]+"${cred[@]}"} "$personal_repo" "$personal" \
     || { echo "personal 레포를 clone 못 했다 — DOTFILES_PERSONAL_REPO=<url> 로 다시 실행" >&2; exit 1; }
 fi
 personal_links=(

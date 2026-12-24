@@ -67,6 +67,11 @@ fresh; src=$(mktemp -d); tmps+=("$src")
 cp -r "$P/." "$src/" && git -C "$src" init -q && git -C "$src" add -A \
   && git -C "$src" -c user.name=t -c user.email=t@example.com commit -qm init
 if DOTFILES_PERSONAL="$HOME/p" DOTFILES_PERSONAL_REPO="$src" inst --profile personal && [ -d "$HOME/p/.git" ] && points "$HOME/.config/git/allowed-emails" "$HOME/p/git/allowed-emails"; then ok; else no personal_cloned_when_missing; fi
+# HTTPS 로 로그인한 gh 가 있으면 비공개 레포를 받을 때 그 토큰을 쓴다 (~/.gitconfig 는 이미 레포 것이라 헬퍼가 없다)
+fresh; mkdir -p "$HOME/stub"; printf '#!/bin/sh\n[ "$*" = "auth git-credential get" ] && printf "username=x\\npassword=from-gh\\n"\n' > "$HOME/stub/gh"; chmod +x "$HOME/stub/gh"
+# shellcheck disable=SC2030,SC2031  # 이 검사에서만 바꾼다
+if (export PATH="$HOME/stub:$PATH"; DOTFILES_PERSONAL="$HOME/p" DOTFILES_PERSONAL_REPO="$src" inst --profile personal \
+     && printf 'protocol=https\nhost=github.com\n\n' | GIT_TERMINAL_PROMPT=0 git -C "$HOME/p" credential fill 2>/dev/null | grep -q '^password=from-gh$'); then ok; else no personal_clone_uses_gh_token; fi
 
 # ssh: 공유 호스트 목록을 링크하고 ~/.ssh/config 맨 끝(Match all 아래)에 Include 를 한 번만 넣는다 —
 # 이 PC 의 값이 먼저 잡히게. 예전 방식(맨 위 Include)은 걷어낸다. 기존 내용은 남기고 백업한다.
@@ -120,6 +125,7 @@ if inst --profile vanilla && grep -q -- '--git-email' "$HOME/out.txt"; then ok; 
 # 선택 서비스(systemd 사용자 버스, Orca 스킬)가 실패해도 설치는 끝까지 간다 — 중간에 멈추면 personal 링크와 신원이 빠진다
 fresh; mkdir -p "$HOME/stub"
 for c in systemctl orca-ide orca; do printf '#!/bin/sh\nexit 1\n' > "$HOME/stub/$c"; chmod +x "$HOME/stub/$c"; done
+# shellcheck disable=SC2030,SC2031
 if (unset INSTALL_SKIP_SERVICES; export PATH="$HOME/stub:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.file:///nonexistent/.insteadOf GIT_CONFIG_VALUE_0=https://github.com/
     inst --profile personal) && points "$HOME/.config/git/allowed-emails" "$P/git/allowed-emails" && grep -q 'Orca 스킬 설치 실패' "$HOME/out.txt"; then ok; else no optional_services_do_not_abort; fi
 
